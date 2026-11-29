@@ -8,7 +8,6 @@ Room and scene names catch up right away, polling can't stall, commands sent whi
 - A failed scene read during Rescan emptied that vacuum's scene list, and a failed refresh blocked a retry for 5 minutes.
 - When Roborock refused the home read during Rescan (too many requests or an expired sign-in), the app only said "Couldn't read your vacuums."
 - Picking **Full** logging without tapping Done left it on with no 30-minute shutoff.
-- **cleanArea (sq ft)** and **cleanArea (sq m)** swapped with the unit setting, so a rule tied to one stopped getting values.
 
 **The Fix:**
 - The app tells each vacuum about a change a second later, once the new names, IP or key are saved.
@@ -17,12 +16,12 @@ Room and scene names catch up right away, polling can't stall, commands sent whi
 - A failed scene read keeps the old list and can retry right away.
 - Rescan shows the proper message when Roborock refuses it: wait an hour, or sign in again.
 - Full logging's 30-minute shutoff starts as soon as Full is picked.
-- **Clean area** now updates in both **cleanArea (sq ft)** and **cleanArea (sq m)**. The **Area unit** preference picks which one the dashboard tile shows.
+- The **Area unit** setting and the Tips page now note that changing the unit renames the clean area attribute, so rules using it need updating.
 - **Confirmed models:** Qrevo 2 Pro and Qrevo Curv 2 Flow added to Tips and the README.
 - **Roadmap** section added to the README.
 
 **Action needed:**
-Update through HPM. No Done needed. Metric users will see **cleanArea (sq ft)** come back on the device page alongside **cleanArea (sq m)**.
+Update through HPM. No Done needed.
 
 Thanks [@mavrrick58](https://community.hubitat.com/u/mavrrick58) and the Qrevo 2 Pro owner for the reports and the detailed code review.
 

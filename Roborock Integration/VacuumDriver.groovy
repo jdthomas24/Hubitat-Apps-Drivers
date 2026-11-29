@@ -15,8 +15,8 @@
       and Dock share the Vacuum Control dropdown (0.2.4); on/off still start and dock. Scenes run through the app.
      -switch and the 20 s poll follow the state code, not in_cleaning: some models (Qrevo MaxV) keep in_cleaning 1
       while docked with no job (0.2.4).
-     -Clean area is in both "cleanArea (sq ft)" and "cleanArea (sq m)" (1.0.7; the device page shows no units,
-      so it's in the name). Area unit, else the hub's temperature scale, picks the tile's unit.
+     -Clean area is "cleanArea (sq ft)" or "cleanArea (sq m)" (the device page shows no units, so it's in the name):
+      the Area unit preference, else the hub's temperature scale (°C gives sq m). The other name is deleted (0.2.5).
      -The local key is kept in memory only (from the app); state.keyFp is a short fingerprint to spot a change.
      -The vacuum closes the local connection now and then (reset by peer). A drop reconnects within a few seconds
       and healthStatus only goes offline if it isn't back within 90 s. A command sent while reconnecting is held and
@@ -46,7 +46,7 @@
      -1.0.7 (includes unreleased 1.0.6): poll() schedules a fallback poll before asking, so a lost or empty
       get_status reply can't stop polling (the reply's runIn replaces it; pings kept lastRx fresh, so the watchdog
       never caught it). Commands sent while reconnecting queue (up to 5, in order, 2 s apart) instead of the last
-      one replacing the rest. Clean area is sent in both units; Area unit only picks the tile's unit.
+      one replacing the rest.
 */
 
 import groovy.transform.Field
@@ -160,7 +160,7 @@ preferences {
     input(name: "dockedPoll", type: "enum", title: "<b>Docked poll:</b>", options: ["60": "1 minute", "120": "2 minutes", "300": "5 minutes"], defaultValue: "120", required: true, width: 4,
         description: "<i>How often to check the vacuum while docked. Jobs started outside Hubitat show up within this time.</i>")
     input(name: "areaUnit", type: "enum", title: "<b>Area unit:</b>", options: ["auto": "Hub setting (°F: ft², °C: m²)", "0": "Square feet (ft²)", "1": "Square meters (m²)"], defaultValue: "auto", required: true, width: 4,
-        description: "<i>Unit the dashboard tile shows. cleanArea (sq ft) and cleanArea (sq m) both update.</i>")
+        description: "<i>Clean area shows as cleanArea (sq ft) or cleanArea (sq m). Changing it renames the attribute, so update any rules that use it.</i>")
     input(name: "numberOfButtons", type: "number", title: "<b>Set Number of Buttons:</b>", range: "1...", defaultValue: 1, required: true, width: 4)
     input(name: "diagNote", type: "paragraph", title: "<b>Diagnostics button</b>",
         description: "<i>Only needed when asking for help. It writes one support report to Logs (DIAGNOSTICS to END) to copy into a forum post. It doesn't change anything on the vacuum.</i>")
@@ -184,7 +184,7 @@ def initialize() {
 private void reconnect() {
     unschedule()
     state.remove("cfgKey")   // kept in State before 0.2.4
-    if (device.currentValue("cleanArea") != null) device.deleteCurrentState("cleanArea")   // pre-0.2.5 name
+    dropArea(useFeet() ? "cleanArea (sq ft)" : "cleanArea (sq m)")
     closeSocket()
     state.retry = 0
     connect()
@@ -567,8 +567,10 @@ private void processStatus(Map r) {
     if (r.is_locating != null) sendIf("locating", (r.is_locating as int) == 0 ? "false" : "true")
     if (r.clean_time != null) sendIf("cleanTime (min)", Math.ceil((r.clean_time as int) / 60.0) as int)
     if (r.clean_area != null) {
-        sendIf("cleanArea (sq ft)", ((r.clean_area as long) / 92903.04) as int, null, "sq ft")
-        sendIf("cleanArea (sq m)", ((r.clean_area as long) / 1000000.0) as int, null, "sq m")
+        boolean ft = useFeet()
+        String n = ft ? "cleanArea (sq ft)" : "cleanArea (sq m)"
+        if (device.currentValue(n) == null) dropArea(n)   // unit just changed
+        sendIf(n, (ft ? (r.clean_area as long) / 92903.04 : (r.clean_area as long) / 1000000.0) as int, null, ft ? "sq ft" : "sq m")
     }
     if (r.clean_percent != null) {
         int pc = r.clean_percent as int
@@ -582,6 +584,11 @@ private void processStatus(Map r) {
     runIn(active ? 20 : ((settings.dockedPoll ?: "120") as int), "poll")
     Integer n = refreshed.remove(device.id) as Integer
     if (n != null) { unschedule("refreshTimeout"); logN(n == 0 ? "Refreshed, no changes" : "Refreshed, ${n} value${n == 1 ? '' : 's'} changed") }
+}
+
+// Only one clean area row on the device page.
+private void dropArea(String keep) {
+    ["cleanArea", "cleanArea (sq ft)", "cleanArea (sq m)"].each { if (it != keep && device.currentValue(it) != null) device.deleteCurrentState(it) }
 }
 
 // Square feet unless the preference says meters, or it's on Hub setting and the hub uses Celsius.
@@ -699,9 +706,7 @@ def updateTile() {
     Closure pc = { int p -> p >= 50 ? "#4d8" : p >= 25 ? "#fbbf24" : "#f77" }
     List pts = []
     if (ct != null) pts << "${ct}m"
-    boolean ft = useFeet()
-    Integer ca = ft ? caFt : caM
-    if (ca != null) pts << (ft ? "${ca}sf" : "${ca}m²")
+    if (caFt != null) pts << "${caFt}sf" else if (caM != null) pts << "${caM}m²"
     String stats = pts ? "<div style='font-size:13px;color:#678;margin-top:6px'>${act ? 'Now' : 'Last'}: ${pts.join(' · ')}</div>" : ""
     String duH = du ? "<span style='font-size:11px;background:${du == 'on' ? '#1a3a6e' : '#1a2535'};color:${du == 'on' ? '#6af' : '#475569'};padding:2px 7px;border-radius:6px;margin-left:4px'>D:${du}</span>" : ""
     String erH = errs ? "<div style='background:#4a1515;color:#fca5a5;border-radius:4px;padding:3px 7px;font-size:11px;margin-bottom:4px'>&#9888; ${errs.join(' · ')}</div>" : ""

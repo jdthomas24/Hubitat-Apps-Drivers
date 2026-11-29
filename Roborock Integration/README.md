@@ -62,7 +62,7 @@ The vacuum doesn't send updates on its own, so the driver checks it:
 - every **2 minutes** while docked (**Docked poll** setting: 1, 2 or 5 minutes)
 - **3 seconds** after any command
 
-Clean area is in both **cleanArea (sq ft)** and **cleanArea (sq m)**, so rules keep working whichever unit you use. The **Area unit** preference on the vacuum device picks which one the dashboard tile shows. It follows the hub by default (square meters when the hub uses Celsius, square feet when it uses Fahrenheit).
+Clean area shows as **cleanArea (sq ft)** or **cleanArea (sq m)**. The **Area unit** preference on the vacuum device follows the hub by default: square meters when the hub uses Celsius, square feet when it uses Fahrenheit. Pick one there to override it. Changing it renames the attribute, so update any rules that use it.
 
 A job started from the Roborock app or a schedule shows up within the docked poll time. A small keepalive every 30 seconds keeps the connection open.
 
