@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.7.6
+ * Version: 2.8.0
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,6 +8,9 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
+ * v2.8.0 -- Cliff slide detection: alert when a cliff-enabled device falls a set % below its highest reading
+ *    in a recent window (default 50% in 12h), so a crash in smaller steps, or one interrupted by a voltage
+ *    bounce, is caught. One alert per cliff (re-arms after 12h at 90%+ or after 7 days) instead of hourly repeats.
  * v2.7.6 -- Date and clock format options (Scan interval & dates page). Display only: history keeps storing
  *    MM/dd/yyyy text plus epoch time, so older entries and sorting are unchanged.
  * v2.7.5 -- Replacements keep the outgoing battery's data: the new cycle starts from its long-term
@@ -47,12 +50,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.7.1",
+    version: "2.8.0",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.7.6"
+@Field static final String APP_VERSION = "2.8.0"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -108,6 +111,8 @@ def updated() {
         state.history.remove(removedId)
         state.trend?.remove(removedId)
         state.cliffLastAlert?.remove(removedId)
+        state.cliffRecent?.remove(removedId)
+        state.cliffEpisode?.remove(removedId)
         state.cliffTypeSeen?.remove(removedId)
         if (debugMode) log.debug "Cleaned up removed device: ${removedId}"
     }
@@ -291,47 +296,87 @@ def syncCliffDefaults(List devices = null) {
     if (changed) state.cliffTypeSeen = seen
 }
 
-// Raw delta between two consecutive readings, independent of EWMA smoothing and elapsed
-// time, so infrequent reporters are still caught.
+// Two checks on cliff-enabled devices, ahead of EWMA and replacement logic:
+//  Step:  one reading to the next drops by cliffDropThreshold (default 40), however far apart.
+//  Slide: the level is cliffSlideThreshold (default 50) below the highest reading in the last
+//         cliffSlideHours (default 12). The peak is the baseline, so a voltage bounce can't reset it.
+// One alert per cliff: re-arms once the level holds 90%+ for 12h (new or recharged cell) or after 7 days.
 def checkCliffDrop(device, oldLevel, newLevel) {
-    if (device == null || oldLevel == null || newLevel == null) return
+    if (device == null || newLevel == null) return
     if (isIgnored(device)) return
     if (!isCliffEnabled(device)) return
 
-    def drop = (oldLevel as Integer) - (newLevel as Integer)
-    if (drop <= 0) return
+    String id = device.id as String
+    int nl = newLevel as Integer
+    long t = now()
 
-    def threshold = (settings?.cliffDropThreshold ?: 40).toInteger()
-    if (drop < threshold) return
+    Map rec = (state.cliffRecent ?: [:]) as Map
+    long win = cliffSlideHours() * 3600000L
+    List pts = ((rec[id] ?: []) as List).findAll { t - (it[0] as Long) <= win }
+    List peakPt = pts ? pts.max { it[1] as Integer } : null
+    pts << [t, nl]
+    rec[id] = pts.size() > 60 ? pts.drop(pts.size() - 60) : pts
+    state.cliffRecent = rec
 
-    def lastAlert = state.cliffLastAlert?.get(device.id)
-    if (lastAlert && (now() - (lastAlert as Long)) < (60 * 60 * 1000)) {
-        if (debugMode) log.debug "${device.displayName}: cliff drop detected but alert sent within the last hour, skipping duplicate"
-        return
+    Map eps = (state.cliffEpisode ?: [:]) as Map
+    Map ep = eps[id] as Map
+    if (ep) {
+        if (nl >= 90) {
+            if (!ep.highSince) { ep.highSince = t; eps[id] = ep; state.cliffEpisode = eps }
+            else if (t - (ep.highSince as Long) >= 12 * 3600000L) { eps.remove(id); state.cliffEpisode = eps; ep = null; logInfo "${device.displayName}: cliff alert re-armed (held 90%+ for 12h)" }
+        } else if (ep.highSince) { ep.remove("highSince"); eps[id] = ep; state.cliffEpisode = eps }
+        if (ep && t - (ep.at as Long) >= 7 * 86400000L) { eps.remove(id); state.cliffEpisode = eps; ep = null }
     }
 
-    if (!state.cliffLastAlert) state.cliffLastAlert = [:]
-    state.cliffLastAlert[device.id] = now()
-    state.cliffLastAlert = state.cliffLastAlert
+    int stepThr  = (settings?.cliffDropThreshold ?: 40).toInteger()
+    int slideThr = (settings?.cliffSlideThreshold ?: 50).toInteger()
+    int step  = oldLevel != null ? (oldLevel as Integer) - nl : 0
+    int slide = peakPt ? (peakPt[1] as Integer) - nl : 0
 
-    log.warn "Battery Monitor: CLIFF DROP detected — ${device.displayName} ${oldLevel}% -> ${newLevel}% (threshold ${threshold}%)"
-    sendCliffAlert(device, oldLevel as Integer, newLevel as Integer)
+    String kind = step >= stepThr ? "step" : (slide >= slideThr ? "slide" : null)
+    if (!kind) return
+    if (ep) {
+        if (debugMode) log.debug "${device.displayName}: still falling (${nl}%), cliff alert already sent ${fmtStamp(new Date(ep.at as Long))}"
+        return
+    }
+    eps[id] = [at: t]
+    state.cliffEpisode = eps
+
+    if (kind == "step") {
+        log.warn "Battery Monitor: CLIFF DROP detected. ${device.displayName} ${oldLevel}% -> ${nl}% between two readings (threshold ${stepThr}%)"
+        sendCliffAlert(device, oldLevel as Integer, nl)
+    } else {
+        int from = peakPt[1] as Integer
+        String span = cliffSpan(t - (peakPt[0] as Long))
+        log.warn "Battery Monitor: CLIFF SLIDE detected. ${device.displayName} ${from}% -> ${nl}% in ${span} (threshold ${slideThr}% within ${cliffSlideHours()}h)"
+        sendCliffAlert(device, from, nl, span)
+    }
 }
 
-def sendCliffAlert(device, oldLevel, newLevel) {
+int cliffSlideHours() { (settings?.cliffSlideHours ?: "12").toString().toInteger() }
+
+private String cliffSpan(long ms) {
+    long m = Math.max(1L, (ms / 60000L) as long)
+    if (m < 60) return "${m} min"
+    long h = (m / 60L) as long, r = m % 60L
+    return r ? "${h}h ${r}m" : "${h}h"
+}
+
+def sendCliffAlert(device, oldLevel, newLevel, String span = null) {
     // Notifications master switch is authoritative (same rule as scheduledSummary)
     if (settings?.enablePush == false) {
-        if (debugMode) log.debug "${device.displayName}: cliff alert suppressed — notifications are off"
+        if (debugMode) log.debug "${device.displayName}: cliff alert suppressed, notifications are off"
         return
     }
 
     def ts  = fmtStamp(new Date())
-    def msg = "⚡ URGENT: ${device.displayName} battery dropped ${oldLevel}% → ${newLevel}% (${ts}). This pattern is typical of a Li-ion cell nearing end of life — replace as soon as possible."
+    def what = span ? "has fallen from ${oldLevel}% to ${newLevel}% in ${span}" : "dropped ${oldLevel}% → ${newLevel}%"
+    def msg = "⚡ URGENT: ${device.displayName} battery ${what} (${ts}). This is typical of a Li-ion cell nearing end of life. Replace it as soon as possible."
 
     def bypassSnooze = settings?.cliffBypassSnooze != false
     def snoozed      = state.notifSnoozedUntil && state.notifSnoozedUntil >= now()
     if (snoozed && !bypassSnooze) {
-        if (debugMode) log.debug "${device.displayName}: cliff alert suppressed — notifications snoozed and cliffBypassSnooze is off"
+        if (debugMode) log.debug "${device.displayName}: cliff alert suppressed, notifications snoozed and cliffBypassSnooze is off"
         return
     }
 
@@ -2363,11 +2408,19 @@ def detectionSettingsPage() {
         }
         section {
             paragraph rawHtml: true, "<div class='bm-h'>⚡ Li-ion cliff alerts</div>" +
-                "<div class='bm-hint'>Urgent alert when a cliff-enabled device drops this much between two readings. Turn it on per device in Battery types or Device actions.</div>"
+                "<div class='bm-hint'>Urgent alert when a cliff-enabled device crashes, either in one big step or a fast slide of smaller ones. One alert per cliff. Turn it on per device in Battery types or Device actions.</div>"
             input "cliffDropThreshold", "number",
-                  title: "Minimum drop (%)",
-                  description: "Default 40. Applies to any two consecutive readings.",
+                  title: "Step: drop between two readings (%)",
+                  description: "Default 40. Catches a sudden fall in one report.",
                   defaultValue: 40, range: "15..90", required: false, width: 6
+            input "cliffSlideThreshold", "number",
+                  title: "Slide: drop from the recent high (%)",
+                  description: "Default 50. Catches a fast fall in smaller steps.",
+                  defaultValue: 50, range: "20..95", required: false, width: 6
+            input "cliffSlideHours", "enum",
+                  title: "Slide window",
+                  options: ["6": "6 hours", "12": "12 hours", "24": "24 hours"],
+                  defaultValue: "12", required: false, width: 6
             href name: "tipsCliff", page: "tipsPage", params: [topic: "cliff"],
                  title: "<i class='pi pi-info-circle' aria-hidden='true'></i>How cliff alerts work",
                  description: "Which battery types, and why", width: 6, style: "margin:8px;"
@@ -3129,13 +3182,23 @@ private List tipsTopics() {
         [id: "cliff", label: "Li-ion cliff alerts", title: "Li-ion cliff-drop alerts", group: "Notifications", icon: "pi-bolt",
             body: "<p>Li-ion rechargeable cells hold a flat charge for most of their life, then fail suddenly, sometimes dropping from a healthy level to near-dead within hours. " +
                 "A Li-ion cell can look Excellent right up until the cliff. That's the chemistry, not a bug.</p>" +
-                "<p>Cliff detection compares two <i>consecutive</i> readings, regardless of how far apart they were taken. If the drop meets the threshold (default 40%), " +
-                "an urgent alert fires right away, separate from the scheduled summary.</p>",
+                "<p>Two checks run on every reading from a cliff-enabled device. Either one sends an urgent alert right away, separate from the scheduled summary:</p>" +
+                "<ul><li><b>Step</b> (default 40%): the drop from one reading to the next, however far apart they were taken. Catches a cell that falls off in one report.</li>" +
+                "<li><b>Slide</b> (default 50% within 12 hours): the drop from the <i>highest</i> reading in the window. Catches a cell that crashes in a run of smaller steps, " +
+                "for example 100, 69, 66, 46, 25 over a few hours, where no single step is big enough.</li></ul>" +
+                "<p>A failing Li-ion cell often bounces back up for a while after a drop (its voltage recovers when the load stops), like 69% jumping back to 98%. " +
+                "The slide check measures from the highest reading, so a bounce doesn't reset it.</p>" +
+                "<p><b>One alert per cliff.</b> Once it fires, the device stays quiet while it keeps falling. It re-arms after the level holds 90% or more for 12 hours " +
+                "(a new or recharged cell), or after 7 days.</p>" +
+                "<p><b>Tuning:</b> lower Step to 30% if your cells drop in big chunks. Lower Slide or widen the window if a cliff slipped through; " +
+                "raise them if you get alerts on healthy cells. A healthy Li-ion cell loses a few percent a week, so 50% in 12 hours doesn't happen in normal use. " +
+                "If a cliff slips through, the device's battery history (or the Events tab on its device page) is the best data to post in the forum thread.</p>",
             checklist: [
                 [title: "LIR types: on automatically", detail: "LIR2016, LIR2032, LIR2430, and LIR2450 are always Li-ion."],
                 [title: "18650, RCR123A, RCR2: off until confirmed", detail: "These are size labels; LiFePO4 cells come in the same sizes."],
                 [title: "Any other type: available", detail: "Turn it on for a custom Li-ion cell under Other."],
-                [title: "Set per device", detail: "On the Battery Types or Device Actions page. Changing a device's type resets its switch to that type's default."]
+                [title: "Set per device", detail: "On the Battery Types or Device Actions page. Changing a device's type resets its switch to that type's default."],
+                [title: "Thresholds are app-wide", detail: "Step, Slide and the window are under Device management, Auto-detection."]
             ],
             warning: "<b>Assign the correct battery type first.</b><br>Cliff detection defaults come entirely from that assignment."],
         [id: "thresholds", label: "Level thresholds", title: "Why Poor and Fair thresholds are fixed", group: "Notifications", icon: "pi-sliders-h",

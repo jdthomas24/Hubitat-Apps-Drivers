@@ -1,6 +1,6 @@
 # Battery Monitor 2.0 for Hubitat
 
-> **Status: v2.7.6.** Tracks battery levels, drain, health and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
+> **Status: v2.8.0.** Tracks battery levels, drain, health and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
 
 ## What it does
 
@@ -61,7 +61,12 @@ History keeps every replacement and shows how long each battery lasted. If a rep
 
 ## Li-ion cliff alerts
 
-Li-ion cells hold a flat charge, then can drop to near dead within hours. Cliff detection compares two readings in a row and fires an urgent alert when the drop meets the threshold (default 40%).
+Li-ion cells hold a flat charge, then can drop to near dead within hours. Two checks run on every reading from a cliff-enabled device, and either one sends an urgent alert:
+
+- **Step** (default 40%): the drop from one reading to the next, however far apart. Catches a cell that falls off in one report.
+- **Slide** (default 50% within 12 hours): the drop from the highest reading in the window. Catches a cell that crashes in a run of smaller steps (for example 100, 69, 66, 46, 25 over a few hours), even when a failing cell bounces back up for a while after a drop.
+
+You get **one alert per cliff**. It re-arms once the level holds 90% or more for 12 hours (a new or recharged cell), or after 7 days. Step, Slide and the window (6, 12 or 24 hours) are under **Device management → Auto-detection**. A healthy Li-ion cell loses a few percent a week, so the defaults leave plenty of room.
 
 - **On automatically** for LIR2016, LIR2032, LIR2430 and LIR2450.
 - **Off until you turn it on** for 18650, RCR123A and RCR2 (the same sizes come as LiFePO4).
