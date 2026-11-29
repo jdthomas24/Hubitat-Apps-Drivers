@@ -21,6 +21,9 @@
       last known, scenes greyed) and the banner reads Signed out. Room names refresh daily with the scenes (one
       home data read). Dock Control on the vacuum; Execute tip lists more commands.
      -1.0.5: vacuum card is a bordered card (like Sofabaton's) with smaller room and scene pills.
+     -1.0.6: children are told about changes 1 s later (pushConfig), not in the same run. A child reading
+      componentConfig() in the run that changed state got the last saved state, so rooms, scenes, a new IP
+      or key lagged one refresh. Qrevo 2 Pro and Qrevo Curv 2 Flow added to Confirmed models.
 */
 
 import groovy.transform.Field
@@ -30,7 +33,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.0.5"
+@Field static final String APP_VERSION = "1.0.6"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final String APP_NAME = "Roborock Integration"
@@ -354,7 +357,7 @@ private void scan() {
     state.msg = "Found ${devs.size()} vacuum${devs.size() == 1 ? '' : 's'}. Enter the IP addresses below, then tap <b>Done</b>." +
         (gone ? " ${gone.collect { esc(vacName(it)) }.join(', ')} ${gone.size() == 1 ? 'is' : 'are'} no longer in your Roborock account." : "")
     logN "Scan found ${devs.collect { it.name }.join(', ') ?: 'no vacuums'}"
-    getChildDevices().findAll { it.deviceNetworkId != CLOUD_DNI }.each { it.configChanged() }   // helper has no configChanged
+    pushConfig()
 }
 
 // ---------- children ----------
@@ -404,7 +407,7 @@ void componentNetworkInfo(String duid, Map info, String err, String via) {
     if (ip == cur) { logN "${vacName(v)}: Roborock's cloud says the IP is still ${ip}. It's probably off, restarting or out of Wi-Fi. IP unchanged, keeps trying locally."; return }
     app.updateSetting("ip_${duid}", [type: "text", value: ip])
     log.info "${vacName(v)}: IP changed from ${cur} to ${ip} (found through Roborock's cloud). Reconnecting locally. A DHCP reservation for MAC ${macs[duid] ?: mac ?: '?'} will keep it from changing."
-    getChildDevice(dniFor(duid))?.configChanged()
+    pushConfig()
 }
 
 private void syncChildren() {
@@ -426,6 +429,13 @@ private void syncChildren() {
         }
     }
 }
+
+// Tells the vacuums to re-read their config, 1 s later: a child reading componentConfig() in the same run
+// that changed state gets the state as last saved (one refresh behind). configChanged() only reconnects
+// when the IP or key changed. The helper has no configChanged.
+private void pushConfig() { runIn(1, "pushConfigNow") }
+
+def pushConfigNow() { getChildDevices().findAll { it.deviceNetworkId != CLOUD_DNI }.each { it.configChanged() } }
 
 Map componentConfig(String dni) {
     if (!state.scenesAt) scheduleDailyScenes()   // installs updated through HPM without a Done
@@ -488,7 +498,7 @@ def roomsFetched(resp, data) {
     if (fresh == (state.rooms ?: [:])) { if (settings.logLevel == "Full") log.debug "Room names unchanged (daily)"; return }
     state.rooms = fresh
     logN "Room names updated (daily): ${fresh.values().join(', ') ?: 'none'}"
-    getChildDevices().findAll { it.deviceNetworkId != CLOUD_DNI }.each { it.configChanged() }
+    pushConfig()
 }
 
 // From each vacuum: its rooms as segment ID -> name, for the vacuum card.
@@ -555,7 +565,7 @@ def scenesFetched(resp, data) {
             all[duid] = fresh
             state.scenes = all
             logN "Scenes for ${vacNameFor(duid)} updated (${data.why}): ${fresh.values().join(', ') ?: 'none'}"
-            getChildDevice(dniFor(duid))?.configChanged()
+            pushConfig()
         } else if (settings.logLevel == "Full") log.debug "Scenes for ${vacNameFor(duid)} unchanged (${data.why})"
     }
     scenesNext((data.rest ?: []) as List, data.why as String)
@@ -682,7 +692,7 @@ private List tipsTopics() {
         [id: "models", label: "Confirmed models", title: "Confirmed models", group: "Getting started", icon: "pi-check-circle",
             body: "<p>Confirmed working locally:</p>" +
                 "<table style='border-collapse:collapse;margin:6px 0 10px'><tr><th style='text-align:left;padding:3px 14px 3px 0'>Model</th><th style='text-align:left;padding:3px 0'>Local protocol</th></tr>" +
-                [["Qrevo Curv X", "L01"], ["Saros 10R", "L01"], ["S8 MaxV Ultra", "L01"], ["Qrevo MaxV", "1.0"], ["Q5 Max+", "1.0"]]
+                [["Qrevo Curv X", "L01"], ["Qrevo Curv 2 Flow", "L01"], ["Qrevo 2 Pro", "L01"], ["Saros 10R", "L01"], ["S8 MaxV Ultra", "L01"], ["Qrevo MaxV", "1.0"], ["Q5 Max+", "1.0"]]
                     .collect { "<tr><td style='padding:3px 14px 3px 0'>${it[0]}</td><td style='padding:3px 0'>${it[1]}</td></tr>" }.join("") + "</table>" +
                 "<p>Other models that use L01 or 1.0 should work too. Your vacuum's card in the app shows which one it uses. If yours isn't listed, tap <b>Diagnostics</b> on its device and post the report in the forum thread so it can be added.</p>" +
                 "<p><b>Not supported:</b> Dyad, Zeo and the newer Q7 / Q10 models that use Roborock's B01 protocol (older models like the Q7 Max work). Units made for the China market may refuse local status outside China.</p>"],

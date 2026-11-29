@@ -1,3 +1,22 @@
+**Release: Roborock Integration v1.0.6**
+Room and scene names catch up right after a Rescan, polling can't stall on a missed reply, and two more models are confirmed.
+
+**Problem:**
+- After a Rescan, **roomsList** and **scenesList** kept the old names until the vacuum's next Initialize. The same lag hit the daily room refresh, a scene list change, and a new IP found through Roborock's cloud.
+- If a status reply from the vacuum was lost or came back empty, polling could stop while the device still showed online. State and battery froze until a command, a Refresh or a reconnect.
+
+**The Fix:**
+- The app now tells each vacuum about a change a second later, once the new names, IP or key are saved, so the vacuum picks up the current values.
+- Every poll schedules a backup poll first, so polling always continues. A normal reply replaces it with the usual timing.
+- **Confirmed models:** Qrevo 2 Pro and Qrevo Curv 2 Flow added to Tips and the README.
+
+**Action needed:**
+Update through HPM. No Done needed.
+
+Thanks [@mavrrick58](https://community.hubitat.com/u/mavrrick58) and the Qrevo 2 Pro owner for the reports and the detailed review.
+
+---
+
 **Release: Roborock Integration v1.0.5**
 Rooms and scenes now show on each vacuum's card, room names survive signing out, and the dock can empty the bin or wash the mop from Hubitat.
 

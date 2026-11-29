@@ -1,6 +1,6 @@
 # Roborock Integration for Hubitat
 
-> **Status: v1.0.5.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
+> **Status: v1.0.6.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
 
 ## What you get
 
@@ -16,6 +16,8 @@ Attribute names match bloodtick's Roborock driver, so dashboards carry over. Com
 | Model | Local protocol |
 |---|---|
 | Qrevo Curv X | L01 |
+| Qrevo Curv 2 Flow | L01 |
+| Qrevo 2 Pro | L01 |
 | Saros 10R | L01 |
 | S8 MaxV Ultra | L01 |
 | Qrevo MaxV | 1.0 |

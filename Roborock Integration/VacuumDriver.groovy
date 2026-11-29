@@ -43,6 +43,8 @@
       "Room N" for a room that had one (signed out, or a cloud read that missed it). Rooms go to the app for its
       vacuum card. unknown_method replies log a plain warning.
      -1.0.5: version bump only (app card layout).
+     -1.0.6: poll() schedules a fallback poll before asking, so a lost, failed or empty get_status reply can't
+      stop polling (the reply's own runIn replaces it). Pings kept lastRx fresh, so the watchdog never caught it.
 */
 
 import groovy.transform.Field
@@ -51,7 +53,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.0.5"
+@Field static final String VERSION = "1.0.6"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
@@ -419,7 +421,7 @@ private Map session() { Map s = sess[device.id] as Map; return s?.open ? s : nul
 // ---------- requests ----------
 
 def poll() {
-    unschedule("poll")
+    runIn(device.currentValue("switch") == "on" ? 40 : ((settings.dockedPoll ?: "120") as int) + 30, "poll")   // fallback
     if (!session()) { ensureConnected("poll"); return }
     rpc("get_status")
     long n = now()
