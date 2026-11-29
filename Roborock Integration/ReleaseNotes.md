@@ -1,19 +1,30 @@
-**Release: Roborock Integration v1.0.6**
-Room and scene names catch up right after a Rescan, polling can't stall on a missed reply, and two more models are confirmed.
+**Release: Roborock Integration v1.0.7**
+Room and scene names catch up right away, polling can't stall, commands sent while reconnecting all go through, and two more models are confirmed. (1.0.6 was an internal build and wasn't released; its changes are included here.)
 
 **Problem:**
-- After a Rescan, **roomsList** and **scenesList** kept the old names until the vacuum's next Initialize. The same lag hit the daily room refresh, a scene list change, and a new IP found through Roborock's cloud.
+- After a Rescan, **roomsList** and **scenesList** kept the old names until the vacuum's next Initialize. The same lag hit the daily room refresh, scene list changes and a new IP found through Roborock's cloud.
 - If a status reply from the vacuum was lost or came back empty, polling could stop while the device still showed online. State and battery froze until a command, a Refresh or a reconnect.
+- Commands sent while the vacuum was reconnecting replaced each other, so only the last one went out. **Vacuum Rooms** with a mop water level lost the water level.
+- A failed scene read during Rescan emptied that vacuum's scene list, and a failed refresh blocked a retry for 5 minutes.
+- When Roborock refused the home read during Rescan (too many requests or an expired sign-in), the app only said "Couldn't read your vacuums."
+- Picking **Full** logging without tapping Done left it on with no 30-minute shutoff.
+- **cleanArea (sq ft)** and **cleanArea (sq m)** swapped with the unit setting, so a rule tied to one stopped getting values.
 
 **The Fix:**
-- The app now tells each vacuum about a change a second later, once the new names, IP or key are saved, so the vacuum picks up the current values.
+- The app tells each vacuum about a change a second later, once the new names, IP or key are saved.
 - Every poll schedules a backup poll first, so polling always continues. A normal reply replaces it with the usual timing.
+- Commands sent while reconnecting are queued (up to 5) and go out in order, 2 seconds apart, once connected.
+- A failed scene read keeps the old list and can retry right away.
+- Rescan shows the proper message when Roborock refuses it: wait an hour, or sign in again.
+- Full logging's 30-minute shutoff starts as soon as Full is picked.
+- **Clean area** now updates in both **cleanArea (sq ft)** and **cleanArea (sq m)**. The **Area unit** preference picks which one the dashboard tile shows.
 - **Confirmed models:** Qrevo 2 Pro and Qrevo Curv 2 Flow added to Tips and the README.
+- **Roadmap** section added to the README.
 
 **Action needed:**
-Update through HPM. No Done needed.
+Update through HPM. No Done needed. Metric users will see **cleanArea (sq ft)** come back on the device page alongside **cleanArea (sq m)**.
 
-Thanks [@mavrrick58](https://community.hubitat.com/u/mavrrick58) and the Qrevo 2 Pro owner for the reports and the detailed review.
+Thanks [@mavrrick58](https://community.hubitat.com/u/mavrrick58) and the Qrevo 2 Pro owner for the reports and the detailed code review.
 
 ---
 

@@ -21,9 +21,11 @@
       last known, scenes greyed) and the banner reads Signed out. Room names refresh daily with the scenes (one
       home data read). Dock Control on the vacuum; Execute tip lists more commands.
      -1.0.5: vacuum card is a bordered card (like Sofabaton's) with smaller room and scene pills.
-     -1.0.6: children are told about changes 1 s later (pushConfig), not in the same run. A child reading
-      componentConfig() in the run that changed state got the last saved state, so rooms, scenes, a new IP
-      or key lagged one refresh. Qrevo 2 Pro and Qrevo Curv 2 Flow added to Confirmed models.
+     -1.0.7 (includes unreleased 1.0.6): children are told about changes 1 s later (pushConfig), since a child
+      reading componentConfig() in the run that changed state got the last saved state. A failed scene read keeps
+      the old list and isn't stamped (retries right away). Rescan's home read goes through cloudRefused().
+      Full logging's 30-minute shutoff starts when Full is picked, not only on Done. Qrevo 2 Pro and Qrevo Curv
+      2 Flow added to Confirmed models.
 */
 
 import groovy.transform.Field
@@ -33,7 +35,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.0.6"
+@Field static final String APP_VERSION = "1.0.7"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final String APP_NAME = "Roborock Integration"
@@ -104,6 +106,7 @@ def mainPage() {
         section(sectionClass: "app-ui-links app-main-settings") {
             paragraph rawHtml: true, columnHeader("Quick Settings")
             input "logLevel", "enum", title: "Log level", options: LOG_LEVELS, defaultValue: "Errors Only", submitOnChange: true, width: 12
+            fullLogsTimer()
             paragraph rawHtml: true, loggingDetailsPopupHtml()
             label title: "App name", required: false
         }
@@ -185,13 +188,20 @@ def updated() { initialize() }
 def uninstalled() { getChildDevices().each { deleteChildDevice(it.deviceNetworkId) } }
 
 def initialize() {
-    unschedule("fullLogsOff")
-    if (settings.logLevel == "Full") runIn(FULL_LOG_SEC, "fullLogsOff")
+    state.remove("fullSince")
+    fullLogsTimer()
     scheduleDailyScenes()
     syncChildren()
 }
 
-def fullLogsOff() { app.updateSetting("logLevel", [type: "enum", value: "Normal"]); logN "Full logging turned off after 30 minutes" }
+def fullLogsOff() { state.remove("fullSince"); app.updateSetting("logLevel", [type: "enum", value: "Normal"]); logN "Full logging turned off after 30 minutes" }
+
+// Starts the 30-minute shutoff when Full is picked (the input saves without Done, which skips initialize()).
+private void fullLogsTimer() {
+    if (settings.logLevel == "Full") {
+        if (!state.fullSince) { state.fullSince = now(); runIn(FULL_LOG_SEC, "fullLogsOff") }
+    } else if (state.fullSince) { state.remove("fullSince"); unschedule("fullLogsOff") }
+}
 
 // ---------- buttons ----------
 
@@ -331,7 +341,9 @@ private void scan() {
     if (!homeId) { state.msg = "<span style='color:#c62828;'>Couldn't read your Roborock home. Try signing in again.</span>"; return }
     state.remove("authBad")
     state.homeId = homeId
-    Map home = hawkGet("/v2/user/homes/${homeId}")?.result as Map
+    Map homeResp = hawkGet("/v2/user/homes/${homeId}")
+    if (cloudRefused(homeResp, "Rescan")) return
+    Map home = homeResp?.result as Map
     if (!home) { state.msg = "<span style='color:#c62828;'>Couldn't read your vacuums.</span>"; return }
     Map prods = (home.products ?: []).collectEntries { [(it.id.toString()): it] }
     List devs = ((home.devices ?: []) + (home.receivedDevices ?: [])).findAll { it.localKey }
@@ -347,13 +359,14 @@ private void scan() {
     state.keys = keys
     state.rooms = (home.rooms ?: []).collectEntries { [(it.id.toString()): it.name] }
     state.roomsAt = now()
-    Map scenes = [:]
+    Map scenes = [:], oldScenes = (state.scenes ?: [:]) as Map, last = (state.scenesLast ?: [:]) as Map
     devs.each { d ->
-        List res = hawkGet("/user/scene/device/${d.duid}")?.result as List
-        scenes[d.duid] = (res ?: []).collectEntries { [(it.id.toString()): it.name] }
+        def res = hawkGet("/user/scene/device/${d.duid}")?.result
+        if (res instanceof List) { scenes[d.duid] = res.collectEntries { [(it.id.toString()): it.name] }; last[d.duid] = now() }
+        else { scenes[d.duid] = oldScenes[d.duid] ?: [:]; logN "Couldn't read the scenes for ${d.name}. The list stays as it was." }
     }
     state.scenes = scenes
-    state.scenesLast = devs.collectEntries { [(it.duid): now()] }
+    state.scenesLast = last
     state.msg = "Found ${devs.size()} vacuum${devs.size() == 1 ? '' : 's'}. Enter the IP addresses below, then tap <b>Done</b>." +
         (gone ? " ${gone.collect { esc(vacName(it)) }.join(', ')} ${gone.size() == 1 ? 'is' : 'are'} no longer in your Roborock account." : "")
     logN "Scan found ${devs.collect { it.name }.join(', ') ?: 'no vacuums'}"
@@ -557,7 +570,11 @@ def scenesFetched(resp, data) {
     def body = null
     try { body = resp.status == 200 ? resp.json : null } catch (ignored) { }
     List res = body instanceof Map ? body.result as List : null
-    if (res == null) logN "Scenes refresh (${data.why}) for ${vacNameFor(duid)} failed (${resp.status == 200 ? 'no list returned' : 'HTTP ' + resp.status}). The list stays as it was."
+    if (res == null) {
+        logN "Scenes refresh (${data.why}) for ${vacNameFor(duid)} failed (${resp.status == 200 ? 'no list returned' : 'HTTP ' + resp.status}). The list stays as it was."
+        Map last = (state.scenesLast ?: [:]) as Map
+        if (last.remove(duid) != null) state.scenesLast = last   // so Initialize can retry without the 5-minute wait
+    }
     else {
         Map fresh = res.collectEntries { [(it.id.toString()): it.name] }
         Map all = ((state.scenes ?: [:]) as Map) + [:]
@@ -708,7 +725,7 @@ private List tipsTopics() {
         [id: "updates", label: "Status updates", title: "How status stays up to date", group: "Getting started", icon: "pi-refresh",
             body: "<p>The vacuum doesn't send updates on its own, so the driver checks it: every 20 seconds while it's cleaning, returning or busy at the dock, every 1, 2 or 5 minutes while docked (the <b>Docked poll</b> setting), and 3 seconds after any command.</p>" +
                 "<p><b>switch</b> is on while the vacuum is working (cleaning, returning, washing or emptying at the dock) and off when it's docked, paused or idle.</p>" +
-                "<p>Clean area shows as <b>cleanArea (sq ft)</b> or <b>cleanArea (sq m)</b>. The <b>Area unit</b> preference on the vacuum device follows the hub (Celsius: square meters) unless you pick one.</p>" +
+                "<p>Clean area is in both <b>cleanArea (sq ft)</b> and <b>cleanArea (sq m)</b>, so rules keep working whichever unit you use. The <b>Area unit</b> preference on the vacuum device picks which one the dashboard tile shows (it follows the hub unless you pick one).</p>" +
                 "<p><b>Refresh</b> checks the vacuum now and logs one line (Log level Normal): <i>Refreshed, no changes</i> or how many values changed.</p>" +
                 "<p>The vacuum closes its connection now and then. The driver reconnects within seconds and only shows offline if it stays down for 90 seconds.</p>"],
         [id: "rooms", label: "Rooms and scenes", title: "Rooms and scenes", group: "Using it", icon: "pi-th-large",
