@@ -50,6 +50,7 @@
      -1.1.0: singleThreaded (a reply waits for the command that sent it to save; per device, vacuums still run
       side by side). Shared static maps are ConcurrentHashMaps (no null values). Refresh also asks the app to
       re-read scenes.
+     -1.1.1: Number of buttons setting explained on the device page (see the Buttons tip).
 */
 
 import groovy.transform.Field
@@ -58,7 +59,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.0"
+@Field static final String VERSION = "1.1.1"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
@@ -164,7 +165,8 @@ preferences {
         description: "<i>How often to check the vacuum while docked. Jobs started outside Hubitat show up within this time.</i>")
     input(name: "areaUnit", type: "enum", title: "<b>Area unit:</b>", options: ["auto": "Hub setting (°F: ft², °C: m²)", "0": "Square feet (ft²)", "1": "Square meters (m²)"], defaultValue: "auto", required: true, width: 4,
         description: "<i>Clean area shows as cleanArea (sq ft) or cleanArea (sq m). Changing it renames the attribute, so update any rules that use it.</i>")
-    input(name: "numberOfButtons", type: "number", title: "<b>Set Number of Buttons:</b>", range: "1...", defaultValue: 1, required: true, width: 4)
+    input(name: "numberOfButtons", type: "number", title: "<b>Set Number of Buttons:</b>", range: "1...", defaultValue: 1, required: true, width: 4,
+        description: "<i>For one-tap actions from a dashboard Button tile. Each button runs your Button Controller or Rule Machine rule; pushing one doesn't move the vacuum on its own. See Buttons in the app's Tips.</i>")
     input(name: "diagNote", type: "paragraph", title: "<b>Diagnostics button</b>",
         description: "<i>Only needed when asking for help. It writes one support report to Logs (DIAGNOSTICS to END) to copy into a forum post. It doesn't change anything on the vacuum.</i>")
     input(name: "tileEnable", type: "bool", title: "<b>Dashboard tile:</b>", defaultValue: false, width: 4,

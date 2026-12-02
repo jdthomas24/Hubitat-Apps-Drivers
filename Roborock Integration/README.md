@@ -1,6 +1,6 @@
 # Roborock Integration for Hubitat
 
-> **Status: v1.1.0.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
+> **Status: v1.1.1.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
 
 ## What you get
 
@@ -82,6 +82,16 @@ A job started from the Roborock app or a schedule shows up within the docked pol
 - Rescan flags a vacuum that's no longer in your Roborock account (Not in your Roborock account on its card). Its device is kept until you turn off Include on its card and tap Done.
 - **mopMode** and **mopWaterMode** show the vacuum's saved settings, not a one-time choice made in the Roborock app for a single run.
 - Vacuums with a water flow slider (like the Saros) show the app's name in **mopWaterMode** and the slider number (1 to 30) in **mopWaterLevel**.
+
+## Buttons
+
+Each vacuum is also a button device, for your own one-tap actions:
+
+1. On the vacuum device, set **Set Number of Buttons** to how many you want and tap **Save Preferences**.
+2. In **Button Controller** (or Rule Machine), pick the vacuum and add an action per button, for example button 1 pushed: **Vacuum Rooms** `16, 17`; button 2 pushed: **Vacuum Scene** with your scene's ID from **scenesList**.
+3. Add the vacuum to a dashboard as a **Button** tile with the button number.
+
+Pushing a button only sends the `pushed` event. Your rules decide what the vacuum does. Not using buttons? Leave it at 1.
 
 ## Dock Control
 

@@ -31,6 +31,7 @@
       IP lookup times live in thread-safe memory (MEM), saved to state as a copy. IP lookups run one at a time
       (lookupBusy/lookupWait); the 10-min limit counts only lookups that ran. Refresh on a vacuum also re-reads
       its scenes (same 5-min cooldown; skip logged once per cooldown).
+     -1.1.1: Buttons tip (one-tap actions with the vacuum's PushableButton).
 */
 
 import groovy.transform.Field
@@ -40,7 +41,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.1.0"
+@Field static final String APP_VERSION = "1.1.1"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
@@ -854,6 +855,15 @@ private List tipsTopics() {
                 [title: "4. Keep the name short", detail: "Dashboards cut a tile off at 1,024 characters, and the card uses most of that. Keep the vacuum's device name to <b>40 characters or fewer</b>. A longer name can leave the card blank or broken; the logs warn when it goes over."]
             ],
             warning: "The card updates at most once a minute, so a change can take up to a minute to show. Turning Dashboard tile off removes the attribute."],
+        [id: "buttons", label: "Buttons", title: "One-tap buttons for your own actions", group: "Using it", icon: "pi-bolt",
+            body: "<p>Each vacuum is also a button device, so you can set up one-tap actions like <b>Clean Kitchen and Dining</b> or <b>run my After Dinner scene</b>. " +
+                "Pushing a button only sends a <b>pushed</b> event with its number. Your rules decide what the vacuum does.</p>",
+            checklist: [
+                [title: "1. Set how many", detail: "Open the vacuum device, set <b>Set Number of Buttons</b> under Preferences and tap <b>Save Preferences</b>."],
+                [title: "2. Make the rules", detail: "In <b>Button Controller</b> (or Rule Machine), pick the vacuum as the button device and add an action per button, for example button 1 pushed: <b>Vacuum Rooms</b> 16, 17; button 2 pushed: <b>Vacuum Scene</b> with your scene's ID from scenesList."],
+                [title: "3. Add dashboard tiles", detail: "On your dashboard, add a tile for the vacuum with the <b>Button</b> template and the button number. Tapping it runs that button's rule."],
+                [title: "Not using buttons?", detail: "Leave it at 1. Nothing happens unless a rule listens for it."]
+            ]],
         [id: "execute", label: "Execute (advanced)", title: "Sending a raw command with Execute", group: "Using it", icon: "pi-code",
             body: "<p><b>Execute</b> sends a Roborock command straight to the vacuum. Type the command, and any parameters as JSON (a list like [104] or an object like {\"lock_status\":0}; leave blank if none). " +
                 "It also works from a Rule Machine custom action, for example to set fan power before a room clean.</p>",

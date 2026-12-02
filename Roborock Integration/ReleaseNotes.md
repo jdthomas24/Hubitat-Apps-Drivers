@@ -1,3 +1,21 @@
+**Release: Roborock Integration v1.1.1**
+The vacuum's button feature is now documented, with a Buttons tip and a note on the device page.
+
+**Problem:**
+- Each vacuum has a **Set Number of Buttons** setting, but nothing explained what it was for, so it looked like a leftover.
+
+**The Fix:**
+- New **Buttons** tip (Tips & Troubleshooting, Using it) and README section: set how many buttons you want, give each one a Button Controller or Rule Machine action (a room clean, a scene, anything), and add the vacuum to a dashboard as a Button tile for one-tap control.
+- The setting on the device page now says what it does and points to the tip.
+- The feature is staying. Pushing a button only sends the event; your rules decide what the vacuum does.
+
+**Action needed:**
+- Update through HPM. Nothing else needed. Not using buttons? Leave it at 1.
+
+Thanks to the user who asked about the Number of buttons field.
+
+---
+
 **Release: Roborock Integration v1.1.0**
 Refresh now brings in new scenes, plus under-the-hood reliability and security work, especially for homes with more than one vacuum.
 
