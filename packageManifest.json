@@ -1,0 +1,42 @@
+{
+    "packageName": "Roborock Integration",
+    "releaseNotes": "v1.1.0: Refresh on a vacuum now also brings in new scenes (5-minute limit). Steadier with two or more vacuums: one thing at a time per vacuum, thread-safe shared data, and IP checks through the cloud run one at a time. Roborock sign-in and local keys stored encrypted (after moving to a new hub, sign in again and Rescan). Multi-vacuum users: please report how it runs. No Done needed. v1.0.7 (includes unreleased 1.0.6): Room and scene names update right after a Rescan and the daily refresh. Polling can't stall on a lost status reply. Commands sent while reconnecting are queued instead of replacing each other. Failed scene reads keep the old list. Clear message when Roborock refuses a Rescan. Full logging shutoff starts when picked. Qrevo 2 Pro and Qrevo Curv 2 Flow confirmed. v1.0.5: Each vacuum card in the app lists its rooms and scenes with IDs. Signing out keeps room names (last known) and the banner reads Signed out. Room names refresh daily. New Dock Control (empty bin, wash mop). More Execute commands in Tips. v1.0.3: Fixes the 1.0.2 update failing in HPM (the new error list was too long for the hub as a list of fixed values; error is now a text attribute). v1.0.2: Full Roborock error list (from Home Assistant's library) in Roborock's own wording; unknown codes show their number. New Errors and alerts tip. v1.0.1: Rescan no longer logs a configChanged error from the Cloud Helper, and vacuums pick up new rooms and scenes right after a Rescan. v1.0.0: First release. Local control of Roborock vacuums: live status, Vacuum Control, room cleaning, fan and mop settings, Roborock scenes (cloud) with a self-updating list, automatic IP recovery, an optional dashboard tile and a Diagnostics report for support. Coming from the beta: Full logging now turns off after 30 minutes.",
+    "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Roborock%20Integration",
+    "communityLink": "https://community.hubitat.com/t/167268",
+    "author": "jdthomas24",
+    "version": "1.1.0",
+    "minimumHEVersion": "2.3.0",
+    "dateReleased": "2026-12-02",
+    "category": "Integrations",
+    "tags": "Cleaning",
+    "apps": [
+        {
+            "id": "225ae65d-bff7-4fc4-8838-80bc232e036a",
+            "name": "Roborock Integration",
+            "namespace": "jdthomas24",
+            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Roborock%20Integration/ParentApp.groovy",
+            "required": true,
+            "oauth": false,
+            "primary": true,
+            "description": "Signs in to Roborock once to bring in your vacuums, their local keys and room names, and creates a device for each."
+        }
+    ],
+    "drivers": [
+        {
+            "id": "ee0c60a4-5940-4600-b52b-d2fc23aec0df",
+            "name": "Roborock Vacuum",
+            "namespace": "jdthomas24",
+            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Roborock%20Integration/VacuumDriver.groovy",
+            "required": true,
+            "description": "One vacuum, controlled locally: status, Vacuum Control, Dock Control, room cleaning, fan and mop modes, consumables, scenes and an optional dashboard tile."
+        },
+        {
+            "id": "07abae90-2c24-411d-8d61-a3804fa2a03f",
+            "name": "Roborock Cloud Helper",
+            "namespace": "jdthomas24",
+            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Roborock%20Integration/CloudHelper.groovy",
+            "required": true,
+            "description": "Hidden helper, one per account. Only connects to Roborock's cloud to find a vacuum's new IP after it changes."
+        }
+    ]
+}
