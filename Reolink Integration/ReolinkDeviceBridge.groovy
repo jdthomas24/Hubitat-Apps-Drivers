@@ -1,11 +1,12 @@
 /**
  * Reolink Device Bridge (Internal Parent Driver)
- * Version: 1.6.18
+ * Version: 1.6.19
  *
  * Not user-facing. One per source, managed by the app. Holds the Baichuan TCP event subscription
  * (cmd_id 31) and is the parent of that source's Camera/Doorbell devices (Hubitat only nests
  * device-owned children). componentX() calls from children pass straight up to the app.
  *
+ * v1.6.19 -- "login" attribute (OK, or Failed: <reason>) so dashboards and rules can see login trouble.
  * v1.6.18 -- Version sync (doorbell detection is in the app).
  * v1.6.17 -- Version sync (banner spacing is in the app).
  * v1.6.16 -- Version sync (navigation fix is in the app).
@@ -65,6 +66,7 @@ metadata {
         attribute "recordingMode", "string"          // last preset loaded
         attribute "recordingEnabled", "enum", ["enabled", "disabled"]
         attribute "lastRecordingResult", "string"    // e.g. "6/6 OK"
+        attribute "login", "string"                  // v1.6.19: "OK" or "Failed: <reason>"
     }
     preferences {
         input name: "bridgeInfo", type: "paragraph", element: "paragraph", title: "<b>About this device</b>",
@@ -276,6 +278,9 @@ def receiveRecordingResult(String summary) {
 def receiveLoginStatus(String login, String lastGood = null) {
     state.login = login
     if (lastGood) state.lastGoodLogin = lastGood
+    String brief = login?.startsWith("OK") ? "OK" :
+        login?.startsWith("Failed") ? "Failed: " + (login.contains(": ") ? login.substring(login.indexOf(": ") + 2).split(" \u00B7 ")[0].trim() : "login rejected") : null
+    if (brief) sendEvent(name: "login", value: brief)
 }
 
 // ============================================================================

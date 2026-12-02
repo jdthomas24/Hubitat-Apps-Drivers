@@ -1,6 +1,6 @@
 /**
  * Reolink Integration (Parent App)
- * Version: 1.6.18
+ * Version: 1.6.19
  *
  * A "source" is anything answering the Reolink HTTP/JSON API (standalone camera, NVR or Home Hub),
  * each with its own IP and login; NVR/Hub channels are 0..N-1, a standalone camera is channel 0.
@@ -11,6 +11,11 @@
  * device (wired 2-5s, battery loose). Device quirks live in the README and Tips page. TODO markers
  * flag API names still to verify against firmware. Full history is in GitHub commit history.
  *
+ * v1.6.19 -- Login trouble is easier to read and no longer makes lockouts worse. After a wrong password (-502)
+ *    the app stops logging in to that source until the password is saved again (one retry every 30 min).
+ *    A lockout (-506) with only 0-2 failures from Hubitat is attributed to another app or device. Login status
+ *    shows the failure time, last good login, lock countdown and attempts left (remain_times). Discovery says
+ *    the source rejected the login instead of "no response". Bridge has a "login" attribute (OK / Failed: ...).
  * v1.6.18 -- Hub/NVR doorbells also detected from GetAbility supportDoorbellLight, then a channel name
  *    containing "doorbell" as a last resort (some NVR firmware sends no typeInfo, doorbellVersion or visitor).
  *    A failed login no longer skips the later checks.
@@ -102,7 +107,7 @@ definition(
     oauth: true // required for createAccessToken()/local endpoint access used by the snapshot relay
 )
 
-@Field static final String APP_VERSION = "1.6.18"
+@Field static final String APP_VERSION = "1.6.19"
 
 // v1.6.5: power mode migration key; changing it re-runs migrateBatteryModes().
 @Field static final String POWER_MIGRATION_KEY = "batteryWired"
@@ -724,6 +729,17 @@ private List tipsTopics() {
                 "HTTPS, and ONVIF are enabled. These are often off by default on every model tested so far -- " +
                 "not just Reolink's E1 line -- and this is the single most common reason a source fails to " +
                 "connect, before assuming a device needs a Hub/NVR or isn't supported.") + "</p>"
+            ].join("")],
+        [id: "login", label: "Login problems", title: "Wrong password and locked logins", group: "Devices & connections", icon: "pi-lock",
+            body: [
+                "<p>Each source's login result shows under its password field and on its Device Bridge (the <b>login</b> attribute: OK, or Failed with the reason).</p>",
+                "<p><b>Wrong password.</b> After the device rejects the password, the app stops logging in to it until you save the password again in the source's settings " +
+                "(or tries once every 30 minutes), so it doesn't use up the device's login attempts. Re-entering the password retries right away.</p>",
+                "<p><b>Locked login.</b> After several failed logins, Reolink devices lock their login for a few minutes. The app waits it out and shows when it will try again. " +
+                "If Hubitat only made one or two of those attempts, another app or device is failing to log in: an NVR the camera or hub was added to, " +
+                "the Reolink app or desktop client, or another integration still saved with an old password.</p>",
+                "<p><b>Changed the password?</b> Update it everywhere that logs in to the device, then enter it here once. Adding a device to an NVR can change " +
+                "its password to the NVR's own, so check which password works by logging in to the device directly.</p>"
             ].join("")],
         [id: "ids", label: "Device IDs", title: "Why device IDs have gaps", group: "Devices & connections", icon: "pi-list",
             body: [
@@ -1406,7 +1422,7 @@ def editSourcePage(params) {
 private String editLoginLineHtml(src) {
     Map rec = (state.sourceLogin ?: [:])[src.id.toString()] as Map
     String login = rec?.ok == true ? "Last login OK, ${shortTime(rec.at as Long)}" :
-        rec?.ok == false ? "Login failed: ${rec.reason}" : "Login not checked yet"
+        rec?.ok == false ? "Login ${loginDetail(src.id).uncapitalize()}" : "Login not checked yet"
     String tone = rec?.ok == true ? "hub-text-success" : rec?.ok == false ? "hub-text-danger" : "text-color-secondary"
     String icon = rec?.ok == true ? "<i class='pi pi-check-circle mr-1' aria-hidden='true'></i>" :
         rec?.ok == false ? "<i class='fa-solid fa-exclamation-triangle mr-1' aria-hidden='true'></i>" : ""
@@ -1729,6 +1745,7 @@ private void applySourceConnection(src, String host, Integer port, String userna
     rec.remove("reason")
     logins[src.id.toString()] = rec
     state.sourceLogin = logins
+    if (state.loginBadPw?.containsKey(src.id.toString())) { def m = state.loginBadPw; m.remove(src.id.toString()); state.loginBadPw = m }   // saving retries now
     childrenForSource(src.id).each { child ->
         try { configureRtspChild(child, src, child.getDataValue("channel")) }
         catch (Exception ignored) { log.warn "Reolink source ${src.id}: stream refresh failed; refresh the device to retry" }
@@ -2393,6 +2410,8 @@ def removeSource(id) {
     state.sourceConnMode?.remove(id.toString())
     state.lastEventRetry?.remove(id.toString())
     state.sourceLogin?.remove(id.toString())
+    state.loginBadPw?.remove(id.toString())
+    state.loginFails?.remove(id.toString())
     // Clean up any presets defined for this source too, so state doesn't
     // accumulate dead entries forever.
     state.recPresets?.remove(id.toString())
@@ -2432,6 +2451,13 @@ private String reolinkLogin(sourceId) {
     Long lockedUntil = ((state.loginLockUntil ?: [:])[sourceId.toString()] ?: 0) as Long
     if (now() < lockedUntil) {
         logFull "Reolink source ${sourceId}: login locked by the camera, ${(lockedUntil - now()).intdiv(1000)}s left"
+        return null
+    }
+    // v1.6.19: after a wrong password, don't keep spending the device's login attempts. Re-saving the
+    // password retries right away; otherwise one quiet retry every 30 minutes.
+    Map bad = (state.loginBadPw ?: [:])[sourceId.toString()] as Map
+    if (bad && bad.pw == pwFingerprint(src.password) && now() - (bad.at as Long) < BAD_PW_RETRY_MS) {
+        logFull "Reolink source ${sourceId}: password was rejected, waiting for it to be saved again"
         return null
     }
     logFull "Reolink source ${sourceId}: cached token missing/expired, logging in fresh"
@@ -2486,6 +2512,7 @@ private String reolinkLogin(sourceId) {
             state.sources = (state.sources ?: []).collect { it.id == src.id ? src : it }
         }
         logNormal "Reolink source ${sourceId}: new token acquired, leaseTime=${leaseSec}s"
+        clearLoginTrouble(sourceId)
         if (state.loginLockUntil?.containsKey(sourceId.toString())) {
             def locks = state.loginLockUntil
             locks.remove(sourceId.toString())
@@ -2497,10 +2524,62 @@ private String reolinkLogin(sourceId) {
         // The raw response is the camera's reply only; it never contains the password.
         log.warn "Reolink source ${sourceId}: Login response parsed but no Token.name found (check " +
             "credentials) -- raw: ${resp?.toString()?.take(500)}"
+        noteLoginFailure(sourceId, src, resp)
         recordLoginResult(sourceId, false, loginFailureReason(resp))
         noteLoginLock(sourceId, resp)
     }
     return token
+}
+
+@Field static final long BAD_PW_RETRY_MS = 1800000L   // 30 minutes
+
+/** v1.6.19: counts Hubitat's own failed logins, remembers a wrong password, and keeps the attempts left. */
+private void noteLoginFailure(sourceId, src, resp) {
+    String key = sourceId.toString()
+    String raw = resp?.toString() ?: ""
+    def fails = state.loginFails ?: [:]
+    fails[key] = ((fails[key] ?: 0) as Integer) + 1
+    state.loginFails = fails
+    Integer left = rawInt(raw, "remain_times")
+    def all = state.sourceLogin ?: [:]
+    Map rec = (all[key] ?: [:]) as Map
+    if (left != null) rec.left = left else rec.remove("left")
+    all[key] = rec
+    state.sourceLogin = all
+    if (raw.contains("-502") || loginFailureReason(resp) == "wrong username or password") {
+        def bad = state.loginBadPw ?: [:]
+        bad[key] = [at: now(), pw: pwFingerprint(src.password)]
+        state.loginBadPw = bad
+        log.warn "Reolink source ${sourceId}: the password was rejected. The app won't log in again until you save the " +
+            "password in the source settings (or in 30 minutes), so it doesn't use up the device's login attempts." +
+            (left != null ? " ${left} attempts left before the device locks." : "")
+    }
+}
+
+private void clearLoginTrouble(sourceId) {
+    String key = sourceId.toString()
+    if (state.loginBadPw?.containsKey(key)) { def m = state.loginBadPw; m.remove(key); state.loginBadPw = m }
+    if (state.loginFails?.containsKey(key)) { def m = state.loginFails; m.remove(key); state.loginFails = m }
+    def all = state.sourceLogin ?: [:]
+    if ((all[key] as Map)?.left != null) { Map r = all[key] as Map; r.remove("left"); all[key] = r; state.sourceLogin = all }
+}
+
+/** Short hash, so a re-saved password can be told apart without storing it twice. */
+private String pwFingerprint(String pw) {
+    pw ? java.security.MessageDigest.getInstance("SHA-256").digest(pw.getBytes("UTF-8")).encodeHex().toString().take(12) : ""
+}
+
+/** First integer after a key in a raw reply, e.g. remain_times:10. */
+private Integer rawInt(String raw, String key) {
+    int at = raw.indexOf(key)
+    if (at < 0) return null
+    String digits = ""
+    for (int i = at + key.length(); i < raw.length() && i < at + key.length() + 12; i++) {
+        String c = raw.substring(i, i + 1)
+        if ("0123456789".contains(c)) digits += c
+        else if (digits) break
+    }
+    return digits ? digits as Integer : null
 }
 
 /** v1.6.14: on "Login has been locked" (-506), no login attempts until the camera's unlock_time passes. */
@@ -2521,8 +2600,32 @@ private void noteLoginLock(sourceId, resp) {
     def locks = state.loginLockUntil ?: [:]
     locks[sourceId.toString()] = now() + (sec + 5) * 1000L
     state.loginLockUntil = locks
-    log.warn "Reolink source ${sourceId}: the camera locked its login for ${sec}s after failed attempts. " +
-        "The app will wait that long before logging in again."
+    int ours = ((state.loginFails ?: [:])[sourceId.toString()] ?: 0) as Integer
+    boolean others = ours <= 2
+    def all = state.sourceLogin ?: [:]
+    Map rec = (all[sourceId.toString()] ?: [:]) as Map
+    rec.lockBy = others ? "other" : "hubitat"
+    all[sourceId.toString()] = rec
+    state.sourceLogin = all
+    log.warn "Reolink source ${sourceId}: the device locked its login for ${sec}s after failed attempts" +
+        (others ? " from another app or device (Hubitat only made ${ours}). Check for an NVR, the Reolink app or " +
+            "another client saved with an old password." : ".") +
+        " The app will try again at ${shortTime(now() + (sec + 5) * 1000L)}."
+}
+
+/** Status line: "Failed 12:41 PM: wrong password · last OK 12:30 PM", plus a lock countdown or attempts left. */
+private String loginDetail(sourceId) {
+    String key = sourceId.toString()
+    Map rec = (state.sourceLogin ?: [:])[key] as Map
+    if (rec?.ok == true) return "OK, ${shortTime(rec.at as Long)}"
+    if (rec?.ok != false) return "Not checked yet"
+    List parts = ["Failed ${shortTime(rec.at as Long)}: ${rec.reason}"]
+    Long until = ((state.loginLockUntil ?: [:])[key] ?: 0) as Long
+    if (now() < until) parts << ("locked${rec.lockBy == 'other' ? ' by failed logins from another app or device' : ''}, retrying at ${shortTime(until)}")
+    else if ((state.loginBadPw ?: [:])[key]) parts << "waiting for the password to be saved again"
+    if (rec.left != null && now() >= until) parts << "${rec.left} attempts left before the device locks"
+    if (rec.lastGood) parts << "last OK ${shortTime(rec.lastGood as Long)}"
+    return parts.join(" · ")
 }
 
 // ---------- Login status and password display (v1.6.6) ----------
@@ -2545,12 +2648,6 @@ private String shortTime(Long ms) {
     return d.format(today ? "h:mm a" : "MMM d, h:mm a", tz)
 }
 
-private String loginStatusText(Map rec) {
-    if (rec?.ok == true) return "OK, ${shortTime(rec.at as Long)}"
-    if (rec?.ok == false) return "Failed: ${rec.reason}"
-    return "Not checked yet"
-}
-
 /** Records a fresh login result and shows it on the bridge. A repeat failure with the same reason writes nothing. */
 private void recordLoginResult(sourceId, boolean ok, String reason = null) {
     def all = state.sourceLogin ?: [:]
@@ -2569,7 +2666,7 @@ private void recordLoginResult(sourceId, boolean ok, String reason = null) {
 private void pushLoginStatusToBridge(sourceId) {
     Map rec = (state.sourceLogin ?: [:])[sourceId.toString()] as Map
     try {
-        getSourceBridge(sourceId)?.receiveLoginStatus(loginStatusText(rec),
+        getSourceBridge(sourceId)?.receiveLoginStatus(loginDetail(sourceId),
             rec?.lastGood ? shortTime(rec.lastGood as Long) : null)
     } catch (e) { /* older bridge driver */ }
 }
@@ -2760,6 +2857,16 @@ private Map doReolinkApiCall(src, sourceId, String cmd, String token, Map param,
 
 // ---------- Discovery ----------
 
+/** v1.6.19: when the source answered but refused the login, say so instead of "no response". */
+private String loginRejectedText(sourceId) {
+    def src = getSource(sourceId)
+    Map rec = (state.sourceLogin ?: [:])[sourceId.toString()] as Map
+    if (rec?.ok != false || !rec.reason || rec.reason == "no response from the source") return null
+    return "${src.host} answered but rejected the login (${loginDetail(sourceId)}). Check the username and password " +
+        "in this source's settings. If the device locked its login, another app or device (an NVR or the Reolink app " +
+        "with an old password) may be failing to log in too."
+}
+
 def discoverChannels(sourceId) {
     def src = getSource(sourceId)
     def channels = []
@@ -2774,9 +2881,9 @@ def discoverChannels(sourceId) {
     if (!src.isHub) {
         def info = reolinkApiCall(sourceId, "GetDevInfo")
         if (info == null) {
-            state.lastDiscoveryError = "No response from ${src.host}. Check the IP address and HTTPS port, " +
+            state.lastDiscoveryError = loginRejectedText(sourceId) ?: ("No response from ${src.host}. Check the IP address and HTTPS port, " +
                 "and that HTTPS is enabled on the device. (Battery-only cameras and doorbells usually need " +
-                "to be added through a Home Hub or NVR instead.)"
+                "to be added through a Home Hub or NVR instead.)")
             return channels
         }
         // Skip battery detection entirely for a channel that already has a
@@ -2788,7 +2895,7 @@ def discoverChannels(sourceId) {
     } else {
         def status = reolinkApiCall(sourceId, "GetChannelstatus")
         if (status == null) {
-            state.lastDiscoveryError = "No response from ${src.host}. Check IP/credentials."
+            state.lastDiscoveryError = loginRejectedText(sourceId) ?: "No response from ${src.host}. Check IP/credentials."
             return channels
         }
         status?.status?.each { ch ->

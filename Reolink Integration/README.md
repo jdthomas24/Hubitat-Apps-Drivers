@@ -92,6 +92,12 @@ Other PoE and WiFi cameras outside the battery line are expected to work standal
 - **Recording control is NVR/Hub only**, and the master record switch applies to every channel at once (a Reolink API limitation). Use presets to control individual channels.
 - **Spotlight auto in Hubitat** updates right away when changed from Hubitat. A change made in the Reolink app shows after a Refresh (read at most every 10 minutes) or Check > abilities.
 
+## Login problems
+
+- **Wrong password:** after the device rejects the password, the app stops logging in to that source until you save the password again (or tries once every 30 minutes), so it doesn't use up the device's login attempts.
+- **Locked login:** Reolink devices lock their login for a few minutes after several failed attempts. The app waits it out and shows when it will try again. If Hubitat made only one or two of the failed attempts, something else is logging in with an old password: an NVR the device was added to, the Reolink app or desktop client, or another integration. Adding a device to an NVR can change its password to the NVR's own.
+- The login result shows under each source's password field and as the **login** attribute on its Device Bridge.
+
 ## Security
 
 The source password is stored only in the app on your hub. It is never written to logs, and the Device Bridge page shows only "Password: Saved, N characters" plus the last login result. Like most Hubitat apps, credentials live in the app's own settings, which are included in hub backups.
