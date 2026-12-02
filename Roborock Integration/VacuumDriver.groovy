@@ -47,6 +47,9 @@
       get_status reply can't stop polling (the reply's runIn replaces it; pings kept lastRx fresh, so the watchdog
       never caught it). Commands sent while reconnecting queue (up to 5, in order, 2 s apart) instead of the last
       one replacing the rest.
+     -1.1.0: singleThreaded (a reply waits for the command that sent it to save; per device, vacuums still run
+      side by side). Shared static maps are ConcurrentHashMaps (no null values). Refresh also asks the app to
+      re-read scenes.
 */
 
 import groovy.transform.Field
@@ -55,19 +58,19 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.0.7"
+@Field static final String VERSION = "1.1.0"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
 @Field static final Map life = [main: 300, side: 200, filter: 150, sensor: 30, highSpeed: 300]
 @Field static final List ACTIVE_STATES = [4, 5, 6, 7, 11, 15, 16, 17, 18, 22, 23, 25, 26, 29]
-@Field static Map sess = [:]
-@Field static Map rxBuf = [:]
-@Field static Map pending = [:]
-@Field static Map diag = [:]
-@Field static Map keys = [:]        // local key per device, memory only
-@Field static Map refreshed = [:]   // manual Refresh: values changed so far
-@Field static Map tileAt = [:]      // last tile build time
+@Field static final Map sess = new java.util.concurrent.ConcurrentHashMap()
+@Field static final Map rxBuf = new java.util.concurrent.ConcurrentHashMap()
+@Field static final Map pending = new java.util.concurrent.ConcurrentHashMap()
+@Field static final Map diag = new java.util.concurrent.ConcurrentHashMap()
+@Field static final Map keys = new java.util.concurrent.ConcurrentHashMap()        // local key per device, memory only
+@Field static final Map refreshed = new java.util.concurrent.ConcurrentHashMap()   // manual Refresh: values changed so far
+@Field static final Map tileAt = new java.util.concurrent.ConcurrentHashMap()      // last tile build time
 
 // Vacuum and dock error codes from python-roborock (Home Assistant), worded as in Roborock's manuals (1.0.2).
 // Unknown codes show as "error <n>". error is a string attribute (1.0.3): as an enum the list passed the hub's 1,024-character limit.
@@ -107,7 +110,7 @@ import javax.crypto.spec.SecretKeySpec
     44: "Dirty Tank Latch Open", 46: "No Dust Bin", 53: "Cleaning Tank Full or Blocked"]
 
 metadata {
-    definition(name: "Roborock Vacuum", namespace: "jdthomas24", author: "jdthomas24", importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Roborock%20Integration/VacuumDriver.groovy")
+    definition(name: "Roborock Vacuum", namespace: "jdthomas24", author: "jdthomas24", singleThreaded: true, importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Roborock%20Integration/VacuumDriver.groovy")
     {
         capability "Actuator"
         capability "Battery"
@@ -198,6 +201,7 @@ void configChanged() {
 }
 
 def refresh() {
+    parent?.componentScenesRefresh(device.deviceNetworkId, "Refresh")   // cloud; app applies a 5-minute cooldown
     if (!session()) { logN "Refresh: not connected, reconnecting"; reconnect(); return }
     refreshed[device.id] = 0
     poll()

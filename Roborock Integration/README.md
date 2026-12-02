@@ -1,6 +1,6 @@
 # Roborock Integration for Hubitat
 
-> **Status: v1.0.7.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
+> **Status: v1.1.0.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
 
 ## What you get
 
@@ -76,7 +76,7 @@ A job started from the Roborock app or a schedule shows up within the docked pol
 - **roomsList** shows each room as `( Room name: ID )`. Use the IDs with **Vacuum Rooms**, e.g. `16, 17`.
 - **tile:** turn on **Dashboard tile** on the vacuum device, then add an **Attribute** tile on a dashboard with the attribute `tile`. It shows the vacuum's status, battery, online or offline, any error, the last or current clean, and progress while cleaning, or filter and brush life while docked. It updates at most once a minute. A 2 x 2 tile fits the card. Dashboards cut a tile off at 1,024 characters, so keep the vacuum's device name to 40 characters or fewer (the logs warn if the card goes over). Coming from bloodtick's driver with the xxTile card, point that dashboard tile at this vacuum's `tile` attribute.
 - **scenesList** shows your Roborock scenes. **Vacuum Scene** runs one through the Roborock cloud (the only command that does).
-- **Room names and scenes stay current by themselves:** both are re-read from Roborock once a day (early morning). Scenes also refresh when you tap **Initialize** on the vacuum (at most once every 5 minutes), and after a scene fails to run (usually a deleted one). Needs you to be signed in; signed out, the last known names stay.
+- **Room names and scenes stay current by themselves:** both are re-read from Roborock once a day (early morning). Scenes also refresh when you tap **Refresh** or **Initialize** on the vacuum (at most once every 5 minutes), and after a scene fails to run (usually a deleted one). Room names only change on the daily read or a Rescan, since Roborock limits how often they can be read. Needs you to be signed in; signed out, the last known names stay.
 - Renamed a room? It catches up overnight, or tap **Rescan vacuums and rooms** in the app to update it now (it refreshes scenes too). Roborock limits how often home data can be read, so Rescan waits 5 minutes between scans. If Roborock says there were too many requests (9002), wait an hour.
 - Multi-level homes: room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app, then Rescan.
 - Rescan flags a vacuum that's no longer in your Roborock account (Not in your Roborock account on its card). Its device is kept until you turn off Include on its card and tap Done.
@@ -144,13 +144,12 @@ Only needed when you're asking for help, and it doesn't change anything on the v
 
 **healthStatus stays offline.** Check the IP in the app, and that the vacuum is on the same network as the hub. If it's powered and on Wi-Fi but stays offline, open the Roborock app and check it's still signed in (an expired app session can cut off local access). Set Log level to Full, tap **Initialize** on the device, and look for "HELLO" lines.
 
-**The local key isn't in State Variables.** On purpose since 0.2.4: the driver keeps it in memory and only stores a short fingerprint.
+**Your sign-in and local keys are stored encrypted.** Since 1.1.0 the app keeps your Roborock sign-in and the vacuums' local keys encrypted on the hub, and the vacuum device keeps its key in memory with only a short fingerprint in State Variables. After restoring onto a new hub, the encrypted values can't be read there: sign in again in the app and tap **Rescan**.
 
 **Commands are rejected.** The log shows the command and the vacuum's reply. Post it in the forum thread with your model.
 
 ## Roadmap
 
-- **1.1.0:** steadier handling of commands and replies under load, a queue for IP lookups so two vacuums offline at once don't collide, and the Roborock sign-in and local keys stored encrypted on the hub.
 - **Local routines (testers wanted):** running Roborock routines step by step from Hubitat instead of through Roborock's cloud. If you use multi-step routines and want to help test, post in the forum thread.
 
 ## Credits

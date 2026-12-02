@@ -1,3 +1,27 @@
+**Release: Roborock Integration v1.1.0**
+Refresh now brings in new scenes, plus under-the-hood reliability and security work, especially for homes with more than one vacuum.
+
+**Problem:**
+- New scenes only showed up after Initialize or the daily refresh. Tapping **Refresh** didn't bring them in.
+- With two or more vacuums, replies and updates arriving at the same moment could step on each other: a held command could be missed, a MAC or room list could be lost, and two vacuums dropping off Wi-Fi together could collide while their IPs were being checked through Roborock's cloud.
+- The Roborock sign-in and local keys were stored as plain text in the app's state.
+
+**The Fix:**
+- **Refresh** on a vacuum also re-reads its scene list from Roborock, with the same 5-minute limit as Initialize. If it was read recently, the log says when it can read them again. Room names stay on the daily read and Rescan, since Roborock limits how often those can be read.
+- Each vacuum device now handles one thing at a time, so a reply always sees the command that triggered it. Vacuums still run side by side.
+- Shared data in the app and drivers moved to thread-safe storage, so simultaneous updates from different vacuums are all kept.
+- IP checks through Roborock's cloud run one at a time. A second vacuum waits its turn instead of overwriting the first, and the 10-minute limit only counts checks that actually ran.
+- Your Roborock sign-in and local keys are now stored encrypted. Existing values are encrypted automatically on first use.
+
+**Action needed:**
+- Update through HPM. No Done needed.
+- **Moving to a new hub later:** encrypted values can't be read on a different hub, so sign in again in the app and tap **Rescan** after restoring.
+- **Multiple vacuums?** This release matters most for you. Please run it for a few days and post in the thread whether both vacuums stay connected, and what you see if one drops off Wi-Fi.
+
+Thanks to everyone who reported and reviewed, and to the user who asked for Refresh to bring in scenes.
+
+---
+
 **Release: Roborock Integration v1.0.7**
 Room and scene names catch up right away, polling can't stall, commands sent while reconnecting all go through, and two more models are confirmed. (1.0.6 was an internal build and wasn't released; its changes are included here.)
 

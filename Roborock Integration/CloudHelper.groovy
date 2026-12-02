@@ -9,7 +9,8 @@
      -Message format and MQTT login follow bloodtick's Roborock driver: protocol 1.0 frames, AES-ECB with
       md5(encodeTimestamp(t) + localKey + salt), user md5(u:k)[2..10], password md5(s:k)[16..].
      -Credentials come from the app on each lookup and are never stored here.
-     -1.0.4 to 1.0.7: version bump only, kept in step with the app and vacuum driver.
+     -The app runs one lookup at a time (1.1.0), so a second vacuum can't overwrite a lookup in progress.
+     -1.1.0: run map is a ConcurrentHashMap.
 */
 
 import groovy.transform.Field
@@ -19,10 +20,10 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.0.7"
+@Field static final String VERSION = "1.1.0"
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
 @Field static final int TIMEOUT_SEC = 30
-@Field static Map run = [:]   // per device: [duid, id, key, topicIn, topicOut]
+@Field static final Map run = new java.util.concurrent.ConcurrentHashMap()   // per device: [duid, id, key, topicIn, topicOut]
 
 metadata {
     definition(name: "Roborock Cloud Helper", namespace: "jdthomas24", author: "jdthomas24",

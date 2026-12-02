@@ -26,6 +26,11 @@
       the old list and isn't stamped (retries right away). Rescan's home read goes through cloudRefused().
       Full logging's 30-minute shutoff starts when Full is picked, not only on Done. Qrevo 2 Pro and Qrevo Curv
       2 Flow added to Confirmed models.
+     -1.1.0: Roborock sign-in and local keys stored encrypted (state.auth/state.keys = [enc: ...]), decrypted once
+      into SECRETS; a value from another hub won't decrypt, so the app asks for sign-in again. MACs, room lists and
+      IP lookup times live in thread-safe memory (MEM), saved to state as a copy. IP lookups run one at a time
+      (lookupBusy/lookupWait); the 10-min limit counts only lookups that ran. Refresh on a vacuum also re-reads
+      its scenes (same 5-min cooldown; skip logged once per cooldown).
 */
 
 import groovy.transform.Field
@@ -35,9 +40,14 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.0.7"
+@Field static final String APP_VERSION = "1.1.0"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
+@Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
+@Field static final Map SECRETS = new ConcurrentHashMap()      // "appId:auth|keys" -> [enc, value], decrypted once
+@Field static final Map lookupBusy = new ConcurrentHashMap()   // appId -> start time of the running IP lookup
+@Field static final Map lookupWait = new ConcurrentHashMap()   // appId -> (duid -> queued time)
+@Field static final Map sceneSkipLog = new ConcurrentHashMap() // duid -> scenesLast stamp already reported as skipped
 @Field static final String APP_NAME = "Roborock Integration"
 @Field static final String DRIVER = "Roborock Vacuum"
 @Field static final String CLOUD_DRIVER = "Roborock Cloud Helper"
@@ -81,7 +91,7 @@ def mainPage() {
         }
         section(sectionClass: "app-ui-links app-main-content") {
             paragraph rawHtml: true, columnHeader("Roborock account")
-            if (!state.auth) {
+            if (!authData()) {
                 if (vacs) paragraph "<span class='text-color-secondary' style='font-size:14px;'>Signed out. Local control keeps working, and room names stay as last known. Sign in again for scenes, Rescan and finding a changed IP.</span>"
                 input "email", "email", title: "Roborock account email", required: false, submitOnChange: true, width: 8
                 input "region", "enum", title: "Region", options: REGIONS, defaultValue: "https://usiot.roborock.com", width: 4
@@ -120,7 +130,7 @@ def mainPage() {
 }
 
 private Map bannerState(List vacs) {
-    if (!state.auth && !vacs) return [ok: false, title: "Setup required", summary: "Sign in to your Roborock account below to bring in your vacuums."]
+    if (!authData() && !vacs) return [ok: false, title: "Setup required", summary: "Sign in to your Roborock account below to bring in your vacuums."]
     if (state.authBad) return [ok: false, title: "Sign in again", summary: "Roborock didn't accept the saved sign-in. Local control keeps working; Rescan, scenes and finding a changed IP need you to sign out and sign in again."]
     List kids = vacs.collect { getChildDevice(dniFor(it.duid)) }.findAll { it }
     if (!kids) return [ok: false, title: "Setup required", summary: "Enter each vacuum's IP address below, then tap <b>Done</b>."]
@@ -129,7 +139,7 @@ private Map bannerState(List vacs) {
         summary: "Can't reach ${off.collect { esc(it.displayName) }.join(', ')}. Retrying on its own."]
     String proto = kids.collect { it.currentValue("protocol") }.findAll { it }.unique().join("/")
     String conn = "${countText(kids.size(), 'vacuum')} connected locally${proto ? ' &middot; ' + proto : ''}"
-    if (!state.auth) return [ok: false, title: "Signed out", summary: "${conn}. Local control keeps working; sign in for scenes, Rescan and IP recovery."]
+    if (!authData()) return [ok: false, title: "Signed out", summary: "${conn}. Local control keeps working; sign in for scenes, Rescan and IP recovery."]
     return [ok: true, title: "Integration ready", summary: conn]
 }
 
@@ -140,7 +150,7 @@ private String vacuumCardHtml(Map v) {
         child.currentValue("healthStatus") == "online" ? "<span class='p-tag p-tag-success border-round-xl px-2 py-1 text-xs font-bold'>Connected</span>" :
         "<span class='p-tag p-tag-danger border-round-xl px-2 py-1 text-xs font-bold'>Offline</span>"
     String proto = child?.currentValue("protocol") ?: "not connected"
-    String mac = state.macs?.get(v.duid) ? " &middot; MAC ${esc(state.macs[v.duid])}" : ""
+    String mac = mem("macs")[v.duid] ? " &middot; MAC ${esc(mem("macs")[v.duid])}" : ""
     String link = child ? " &middot; <a href='/device/edit/${child.id}' target='_blank' class='hub-text-link no-underline'>device page " +
         "<i class='fa-regular fa-external-link' style='font-size:0.8em'></i></a>" : ""
     // Bordered card, same as Sofabaton's hub cards.
@@ -152,9 +162,9 @@ private String vacuumCardHtml(Map v) {
 
 // Rooms (local, by ID) and scenes (cloud) as pills, like Sofabaton's activities. Signed out: last known, scenes greyed.
 private String roomsScenesHtml(String duid, child) {
-    boolean on = state.auth as boolean
+    boolean on = authData() as boolean
     String at = state.roomsAt ? new Date(state.roomsAt as long).format("MMM d, h:mm a", location.timeZone) : null
-    Map rooms = (state.vacRooms?.get(duid) ?: [:]) as Map
+    Map rooms = (mem("vacRooms")[duid] ?: [:]) as Map
     Map scenes = (state.scenes?.get(duid) ?: [:]) as Map
     String here = child.currentValue("switch") == "on" ? child.currentValue("currentRoom") : null
     String lbl = "font-size:12px;font-weight:700;margin:10px 0 5px"
@@ -215,6 +225,7 @@ def appButtonHandler(String btn) {
             case "signOut":
                 // Room and scene names stay (not sensitive) so devices and cards keep them as last known.
                 ["auth", "authBad", "homeId", "base", "country", "countryCode", "lookupFor"].each { state.remove(it) }
+                SECRETS.remove("${app.id}:auth".toString())
                 syncCloudHelper()
                 state.msg = "Signed out. Vacuums keep running locally and room names stay as last known. Scenes, Rescan and finding a changed IP need a sign-in."
                 break
@@ -270,7 +281,7 @@ private void verifyCode() {
         logE "Roborock sign-in failed: code ${c}, ${r?.msg}"
         return
     }
-    state.auth = [token: r.data.token, rriot: r.data.rriot]
+    putSecret("auth", [token: r.data.token, rriot: r.data.rriot])
     state.remove("authBad")
     app.removeSetting("pin")
     logN "Signed in to Roborock"
@@ -325,7 +336,7 @@ private void markAuthBad(String what) {
 
 // Home detail -> HomeData (devices, products, rooms) -> scenes per vacuum.
 private void scan() {
-    Map auth = state.auth as Map
+    Map auth = authData()
     if (!auth) { state.msg = "Sign in first."; return }
     state.lastScan = now()
     Map detail = null
@@ -354,9 +365,9 @@ private void scan() {
         .collect { it + [gone: true] }
     gone.each { logE "${vacName(it)} is no longer in your Roborock account. Its device is kept. To remove it, turn off Include on its card and tap Done." }
     state.vacuums = found + gone
-    Map keys = (state.keys ?: [:]) as Map
+    Map keys = new LinkedHashMap(keysData())
     devs.each { keys[it.duid] = it.localKey }
-    state.keys = keys
+    putSecret("keys", keys)
     state.rooms = (home.rooms ?: []).collectEntries { [(it.id.toString()): it.name] }
     state.roomsAt = now()
     Map scenes = [:], oldScenes = (state.scenes ?: [:]) as Map, last = (state.scenesLast ?: [:]) as Map
@@ -377,28 +388,58 @@ private void scan() {
 
 private void syncCloudHelper() {
     def h = getChildDevice(CLOUD_DNI)
-    if (state.auth && !h) {
+    if (authData() && !h) {
         try { addChildDevice(NS, CLOUD_DRIVER, CLOUD_DNI, [name: CLOUD_DRIVER, label: "Roborock Cloud Helper", isComponent: true]) }
         catch (e) { logE "Couldn't add the ${CLOUD_DRIVER}: ${e}. Update through HPM so the driver is installed." }
-    } else if (!state.auth && h) deleteChildDevice(CLOUD_DNI)
+    } else if (!authData() && h) deleteChildDevice(CLOUD_DNI)
 }
 
-// Called by a vacuum that can't be reached. Throttled per vacuum.
+// Called by a vacuum that can't be reached. One cloud lookup at a time (the helper holds one); others wait
+// their turn. The 10-minute limit per vacuum counts only lookups that ran.
 void componentIpLost(String dni) {
     Map v = ((state.vacuums ?: []) as List).find { dniFor(it.duid) == dni } as Map
     if (!v) return
-    Map last = (state.ipLookups ?: [:]) as Map
-    if (now() - ((last[v.duid] ?: 0L) as long) < IP_LOOKUP_GAP_MS) return
-    last[v.duid] = now(); state.ipLookups = last
+    if (now() - ((mem("ipLookups")[v.duid] ?: 0L) as long) < IP_LOOKUP_GAP_MS) return
     def h = getChildDevice(CLOUD_DNI)
-    if (!state.auth || !h) { log.warn "${vacName(v)} isn't answering at ${settings["ip_${v.duid}"]}. Sign in to Roborock in the app so a changed IP can be found automatically, or update the IP by hand."; return }
+    if (!authData() || !h) { log.warn "${vacName(v)} isn't answering at ${settings["ip_${v.duid}"]}. Sign in to Roborock in the app so a changed IP can be found automatically, or update the IP by hand."; return }
     if (state.authBad) { logN "${vacName(v)} isn't answering at ${settings["ip_${v.duid}"]}. Sign in again in the app so a changed IP can be found; keeps trying locally."; return }
+    String k = app.id.toString()
+    Long busy = lookupBusy[k] as Long
+    if (busy && now() - busy < 45000L) {
+        lookupWait.putIfAbsent(k, new ConcurrentHashMap())
+        if (lookupWait[k].putIfAbsent(v.duid, now()) == null) logN "${vacName(v)} isn't answering either. Its IP check runs after the one in progress."
+        return
+    }
+    startLookup(v, h)
+}
+
+private void startLookup(Map v, h) {
+    lookupBusy[app.id.toString()] = now()
+    memPut("ipLookups", v.duid, now())
     logN "${vacName(v)} isn't answering at ${settings["ip_${v.duid}"]}, checking with Roborock's cloud in case its IP changed"
-    h.lookupNetworkInfo(v.duid as String, [rriot: state.auth.rriot, localKey: state.keys?.get(v.duid)])
+    h.lookupNetworkInfo(v.duid as String, [rriot: authData().rriot, localKey: keysData()[v.duid]])
+}
+
+// Next queued IP lookup, oldest first.
+def nextLookup() {
+    String k = app.id.toString()
+    Map w = lookupWait[k] as Map
+    if (!w) return
+    String duid = w.min { it.value as Long }?.key
+    if (!duid) return
+    w.remove(duid)
+    Map v = ((state.vacuums ?: []) as List).find { it.duid == duid } as Map
+    def h = getChildDevice(CLOUD_DNI)
+    if (!v || !h || !authData() || state.authBad) { if (w) runIn(1, "nextLookup"); return }
+    startLookup(v, h)
 }
 
 // From the vacuum (via: local, on each connect) or the Cloud Helper (via: cloud, after a lookup).
 void componentNetworkInfo(String duid, Map info, String err, String via) {
+    if (via == "cloud") {
+        lookupBusy.remove(app.id.toString())
+        if (lookupWait[app.id.toString()]) runIn(2, "nextLookup")
+    }
     Map v = ((state.vacuums ?: []) as List).find { it.duid == duid } as Map
     if (!v) return
     if (err) {
@@ -407,12 +448,12 @@ void componentNetworkInfo(String duid, Map info, String err, String via) {
         return
     }
     String mac = info?.mac?.toString()?.toUpperCase()
-    Map macs = (state.macs ?: [:]) as Map
+    Map macs = mem("macs")
     if (mac && macs[duid] && macs[duid] != mac) {
         log.warn "${vacName(v)}: the cloud reported MAC ${mac}, but this vacuum is ${macs[duid]}. IP not changed."
         return
     }
-    if (mac && macs[duid] != mac) { macs[duid] = mac; state.macs = macs }
+    if (mac && macs[duid] != mac) memPut("macs", duid, mac)
     if (via != "cloud") return
     String ip = info?.ip?.toString()
     String cur = settings["ip_${duid}"]?.toString()?.trim()
@@ -454,15 +495,15 @@ Map componentConfig(String dni) {
     if (!state.scenesAt) scheduleDailyScenes()   // installs updated through HPM without a Done
     Map v = ((state.vacuums ?: []) as List).find { dniFor(it.duid) == dni } as Map
     if (!v) return [:]
-    return [duid: v.duid, ip: settings["ip_${v.duid}"]?.toString()?.trim(), localKey: state.keys?.get(v.duid), model: v.model,
+    return [duid: v.duid, ip: settings["ip_${v.duid}"]?.toString()?.trim(), localKey: keysData()[v.duid], model: v.model,
             modelCode: v.modelCode, fw: v.fw, pv: v.pv, appVersion: APP_VERSION, rooms: state.rooms ?: [:], scenes: state.scenes?.get(v.duid) ?: [:],
             tipsUrl: "/installedapp/configure/${app.id}/tipsPage"]
 }
 
 void componentScene(String dni, String sceneId) {
-    if (!state.auth) { logE "Scenes need a Roborock sign-in. Sign in again in the app."; return }
+    if (!authData()) { logE "Scenes need a Roborock sign-in. Sign in again in the app."; return }
     String path = "/user/scene/${sceneId}/execute"
-    Map rriot = state.auth.rriot as Map
+    Map rriot = authData().rriot as Map
     asynchttpPost("sceneDone", [uri: rriot.r.a, path: path, contentType: "application/json", body: [sceneId: sceneId],
         headers: ["Authorization": hawk(path)]], [sceneId: sceneId, dni: dni])
 }
@@ -493,10 +534,10 @@ def dailyScenes() {
 
 // Daily room names: one home data read (Roborock allows about 5 an hour). Vacuums, keys and IPs are left alone.
 private void roomsRefresh() {
-    if (!state.auth || !state.homeId) return
+    if (!authData() || !state.homeId) return
     String path = "/v2/user/homes/${state.homeId}"
     try {
-        asynchttpGet("roomsFetched", [uri: state.auth.rriot.r.a, path: path, contentType: "application/json", headers: ["Authorization": hawk(path)]])
+        asynchttpGet("roomsFetched", [uri: authData().rriot.r.a, path: path, contentType: "application/json", headers: ["Authorization": hawk(path)]])
     } catch (e) { logN "Daily room names refresh failed: ${e.message}" }
 }
 
@@ -518,37 +559,43 @@ def roomsFetched(resp, data) {
 void componentRooms(String dni, Map segs) {
     String duid = duidFor(dni)
     if (!duid) return
-    Map all = (state.vacRooms ?: [:]) as Map
-    if (all[duid] == segs) return
-    all[duid] = segs
-    state.vacRooms = all
+    if (segs == null || mem("vacRooms")[duid] == segs) return
+    memPut("vacRooms", duid, segs)
 }
 
 // Vacuums that Initialize together (hub start) are batched into one queued run.
-void componentScenesRefresh(String dni) {
+void componentScenesRefresh(String dni, String why = "Initialize") {
     if (!state.scenesAt) scheduleDailyScenes()   // installs updated through HPM without a Done
     String duid = duidFor(dni)
     if (!duid) return
     String k = app.id.toString()
     scenesPending.putIfAbsent(k, new ConcurrentHashMap())
-    scenesPending[k][duid] = true
+    scenesPending[k][duid] = why
     runIn(3, "scenesQueued")
 }
 
 def scenesQueued() {
     Map q = scenesPending[app.id.toString()] as Map
     List duids = q ? q.keySet().collect { it } : []
+    String why = duids ? duids.collect { q[it] }.unique().join("/") : "Initialize"
     duids.each { q.remove(it) }
-    scenesRefresh(duids, "Initialize", false)
+    scenesRefresh(duids, why, false)
 }
 
 private String duidFor(String dni) { ((state.vacuums ?: []) as List).find { dniFor(it.duid) == dni }?.duid as String }
 
 private void scenesRefresh(List duids, String why, boolean force) {
-    if (!state.auth || !duids) return
+    if (!authData() || !duids) return
     Map last = (state.scenesLast ?: [:]) as Map
     List due = force ? duids : duids.findAll { now() - ((last[it] ?: 0L) as long) >= SCENES_COOLDOWN_MS }
-    if (!due) { logN "Scenes for ${duids.collect { vacNameFor(it) }.join(', ')} were refreshed less than 5 minutes ago, skipped"; return }
+    (duids - due).each { d ->   // once per cooldown, so a rule refreshing every minute doesn't flood the log
+        if (sceneSkipLog[d] != last[d]) {
+            sceneSkipLog[d] = last[d]
+            long ago = ((now() - (last[d] as long)) / 60000L) as long
+            logN "Scenes for ${vacNameFor(d)} were read ${ago < 1 ? 'less than a minute' : ago + ' min'} ago. ${why} can read them again in ${5 - ago} min."
+        }
+    }
+    if (!due) return
     due.each { last[it] = now() }
     state.scenesLast = last
     scenesNext(due, why)
@@ -559,7 +606,7 @@ private void scenesNext(List queue, String why) {
     String duid = queue[0]
     String path = "/user/scene/device/${duid}"
     try {
-        asynchttpGet("scenesFetched", [uri: state.auth.rriot.r.a, path: path, contentType: "application/json", headers: ["Authorization": hawk(path)]],
+        asynchttpGet("scenesFetched", [uri: authData().rriot.r.a, path: path, contentType: "application/json", headers: ["Authorization": hawk(path)]],
             [duid: duid, rest: queue.drop(1), why: why])
     } catch (e) { logN "Scenes refresh for ${vacNameFor(duid)} failed: ${e.message}"; scenesNext(queue.drop(1), why) }
 }
@@ -634,6 +681,59 @@ private Map post(String uri, String path, String query) {
     return out
 }
 
+// ---------- stored secrets and shared per-vacuum data ----------
+
+// Sign-in and local keys are kept encrypted (state.auth / state.keys = [enc: ...]) and decrypted once into SECRETS.
+// A value encrypted on another hub doesn't decrypt: sign-in is dropped (the banner asks to sign in again) and keys
+// come back with the next Rescan. Plain values from before 1.1.0 are encrypted on first use.
+private Map authData() { secret("auth") }
+private Map keysData() { secret("keys") ?: [:] }
+
+private Map secret(String name) {
+    def raw = state[name]
+    if (!(raw instanceof Map) || !raw) return null
+    if (!raw.enc) { putSecret(name, raw as Map); return raw as Map }   // pre-1.1.0 plain value
+    String k = "${app.id}:${name}"
+    Map c = SECRETS[k] as Map
+    if (c?.enc == raw.enc) return c.value as Map
+    String dec = null
+    try { dec = decrypt(raw.enc as String) } catch (e) { }
+    if (!dec) {
+        state.remove(name); SECRETS.remove(k)
+        logE name == "auth" ? "The saved Roborock sign-in couldn't be read (moved to a new hub?). Sign in again in the app; local control keeps working until then."
+                            : "The saved local keys couldn't be read (moved to a new hub?). Sign in and tap Rescan to bring them back."
+        return null
+    }
+    Map v = new groovy.json.JsonSlurper().parseText(dec) as Map
+    SECRETS[k] = [enc: raw.enc, value: v]
+    return v
+}
+
+private void putSecret(String name, Map v) {
+    String enc = encrypt(groovy.json.JsonOutput.toJson(v))
+    state[name] = [enc: enc]
+    SECRETS["${app.id}:${name}".toString()] = [enc: enc, value: v]
+}
+
+// Thread-safe per-vacuum data, loaded from state once and saved back as a copy on each change.
+private Map mem(String name) {
+    String k = "${app.id}:${name}"
+    Map m = MEM[k] as Map
+    if (m == null) {
+        m = new ConcurrentHashMap(((state[name] ?: [:]) as Map).findAll { it.key != null && it.value != null })
+        def prev = MEM.putIfAbsent(k, m)
+        if (prev != null) m = prev as Map
+    }
+    return m
+}
+
+private void memPut(String name, key, val) {
+    if (key == null || val == null) return
+    Map m = mem(name)
+    m[key] = val
+    state[name] = new LinkedHashMap(m)
+}
+
 private Map getJson(String uri, String path, Map headers) {
     Map out = null
     httpGet([uri: uri, path: path, headers: headers]) { resp -> out = asMap(resp.data) }
@@ -641,13 +741,13 @@ private Map getJson(String uri, String path, Map headers) {
 }
 
 private Map hawkGet(String path) {
-    Map rriot = state.auth?.rriot as Map
+    Map rriot = authData()?.rriot as Map
     try { return getJson(rriot.r.a, path, ["Authorization": hawk(path)]) }
     catch (e) { logE "Roborock request ${path} failed: ${e}"; return null }
 }
 
 private String hawk(String path) {
-    Map rriot = state.auth.rriot as Map
+    Map rriot = authData().rriot as Map
     long ts = (now() / 1000L) as long
     String nonce = UUID.randomUUID().toString().replaceAll('-', '').take(8)
     String pre = "${rriot.u}:${rriot.s}:${nonce}:${ts}:${md5hex(path)}::"
@@ -700,12 +800,13 @@ private List tipsTopics() {
             body: "<p>These go through Roborock's servers and stop working if your internet or Roborock's cloud is down:</p>",
             checklist: [
                 [title: "Sign-in and Rescan", detail: "Brings in your vacuums, their local keys, room names and scenes. Only needed at setup or after you rename rooms."],
-                [title: "Room names and scenes (automatic)", detail: "Room names and scenes are re-read from Roborock once a day (early morning). Scenes also refresh when you tap Initialize on a vacuum, and after a scene fails to run. Nothing else is read."],
+                [title: "Room names and scenes (automatic)", detail: "Room names and scenes are re-read from Roborock once a day (early morning). Scenes also refresh when you tap Refresh or Initialize on a vacuum (at most once every 5 minutes), and after a scene fails to run. Room names only change on the daily read or Rescan, since Roborock limits how often they can be read."],
                 [title: "IP recovery (automatic)", detail: "If a vacuum can't be reached for 90 seconds, the app asks Roborock's cloud for its current IP, checks the MAC matches, updates the IP and reconnects locally. At most once every 10 minutes per vacuum. Needs you to be signed in."],
                 [title: "Vacuum Scene", detail: "Roborock scenes live in your Roborock account, so running one goes through the cloud. It's the only device command that does."],
                 [title: "Jobs started from the Roborock app", detail: "The app sends its commands through Roborock's cloud. Hubitat still sees the job locally once it starts."]
             ],
-            warning: "<b>Signing out doesn't stop local control.</b><br>Vacuums keep running locally, and room names stay as last known (the banner reads <b>Signed out</b>). You only need to sign in again to Rescan or run scenes. If the banner says <b>Sign in again</b>, Roborock stopped accepting the saved sign-in: sign out and back in."],
+            warning: "<b>Signing out doesn't stop local control.</b><br>Vacuums keep running locally, and room names stay as last known (the banner reads <b>Signed out</b>). You only need to sign in again to Rescan or run scenes. If the banner says <b>Sign in again</b>, Roborock stopped accepting the saved sign-in: sign out and back in.<br><br>" +
+                "<b>Your Roborock sign-in and local keys are stored encrypted on the hub.</b> After restoring onto a new hub they can't be read there, so sign in again and tap <b>Rescan</b>."],
         [id: "models", label: "Confirmed models", title: "Confirmed models", group: "Getting started", icon: "pi-check-circle",
             body: "<p>Confirmed working locally:</p>" +
                 "<table style='border-collapse:collapse;margin:6px 0 10px'><tr><th style='text-align:left;padding:3px 14px 3px 0'>Model</th><th style='text-align:left;padding:3px 0'>Local protocol</th></tr>" +
