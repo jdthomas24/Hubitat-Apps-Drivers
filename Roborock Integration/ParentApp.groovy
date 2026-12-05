@@ -503,6 +503,18 @@ Map componentConfig(String dni) {
 
 void componentScene(String dni, String sceneId) {
     if (!authData()) { logE "Scenes need a Roborock sign-in. Sign in again in the app."; return }
+
+    // If not strictly digits, look up the scene name in state.scenes to find its ID key
+    if (sceneId && !(seneId ==~ /\d+/)) {
+        // Look up the sub-map for this specific device first, or fall back to searching all devices
+        def deviceScenes = state.scenes?.get(device?.deviceNetworkId) ?: state.scenes?.values()?.collectEntries { it ?: [:] }
+        def matchedEntry = deviceScenes?.find { k, v -> v?.toString() == sceneId }
+
+        resolvedSceneId = matchedEntry?.key?.toString()
+        logN "Resolved scene name '${sceneId}' to ID '${resolvedSceneId}'"
+        sceneId = resolvedSceneId
+    }
+
     String path = "/user/scene/${sceneId}/execute"
     Map rriot = authData().rriot as Map
     asynchttpPost("sceneDone", [uri: rriot.r.a, path: path, contentType: "application/json", body: [sceneId: sceneId],
