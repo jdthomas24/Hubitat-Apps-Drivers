@@ -1,6 +1,6 @@
 # Roborock Integration for Hubitat
 
-> **Status: v1.1.1.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
+> **Status: v1.1.2.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
 
 ## What you get
 
@@ -75,7 +75,7 @@ A job started from the Roborock app or a schedule shows up within the docked pol
 - Each vacuum's card on the app's main page lists its rooms and scenes with their IDs. A green dot marks the room it's cleaning now. Signed out, rooms show as last known and scenes are greyed out.
 - **roomsList** shows each room as `( Room name: ID )`. Use the IDs with **Vacuum Rooms**, e.g. `16, 17`.
 - **tile:** turn on **Dashboard tile** on the vacuum device, then add an **Attribute** tile on a dashboard with the attribute `tile`. It shows the vacuum's status, battery, online or offline, any error, the last or current clean, and progress while cleaning, or filter and brush life while docked. It updates at most once a minute. A 2 x 2 tile fits the card. Dashboards cut a tile off at 1,024 characters, so keep the vacuum's device name to 40 characters or fewer (the logs warn if the card goes over). Coming from bloodtick's driver with the xxTile card, point that dashboard tile at this vacuum's `tile` attribute.
-- **scenesList** shows your Roborock scenes. **Vacuum Scene** runs one through the Roborock cloud (the only command that does).
+- **scenesList** shows your Roborock scenes. **Vacuum Scene** runs one through the Roborock cloud (the only command that does). Give it the scene's **name** (e.g. `After Dinner`, not case-sensitive) or its **ID**. A name survives rebuilding the scene (which gives it a new ID), an ID survives renaming it. Keep scene names unique.
 - **Room names and scenes stay current by themselves:** both are re-read from Roborock once a day (early morning). Scenes also refresh when you tap **Refresh** or **Initialize** on the vacuum (at most once every 5 minutes), and after a scene fails to run (usually a deleted one). Room names only change on the daily read or a Rescan, since Roborock limits how often they can be read. Needs you to be signed in; signed out, the last known names stay.
 - Renamed a room? It catches up overnight, or tap **Rescan vacuums and rooms** in the app to update it now (it refreshes scenes too). Roborock limits how often home data can be read, so Rescan waits 5 minutes between scans. If Roborock says there were too many requests (9002), wait an hour.
 - Multi-level homes: room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app, then Rescan.
@@ -88,7 +88,7 @@ A job started from the Roborock app or a schedule shows up within the docked pol
 Each vacuum is also a button device, for your own one-tap actions:
 
 1. On the vacuum device, set **Set Number of Buttons** to how many you want and tap **Save Preferences**.
-2. In **Button Controller** (or Rule Machine), pick the vacuum and add an action per button, for example button 1 pushed: **Vacuum Rooms** `16, 17`; button 2 pushed: **Vacuum Scene** with your scene's ID from **scenesList**.
+2. In **Button Controller** (or Rule Machine), pick the vacuum and add an action per button, for example button 1 pushed: **Vacuum Rooms** `16, 17`; button 2 pushed: **Vacuum Scene** with your scene's name or ID from **scenesList**.
 3. Add the vacuum to a dashboard as a **Button** tile with the button number.
 
 Pushing a button only sends the `pushed` event. Your rules decide what the vacuum does. Not using buttons? Leave it at 1.

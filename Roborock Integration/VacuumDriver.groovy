@@ -51,6 +51,7 @@
       side by side). Shared static maps are ConcurrentHashMaps (no null values). Refresh also asks the app to
       re-read scenes.
      -1.1.1: Number of buttons setting explained on the device page (see the Buttons tip).
+     -1.1.2: Vacuum Scene accepts a scene name or ID (the app resolves names).
 */
 
 import groovy.transform.Field
@@ -59,7 +60,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.1"
+@Field static final String VERSION = "1.1.2"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
@@ -123,7 +124,7 @@ metadata {
         command "vacuumControl", [[name: "Action*", type: "ENUM", constraints: ["Start", "Pause", "Resume", "Dock"]]]
         command "vacuumRooms", [[name: "Room IDs*", type: "STRING", description: "Comma or space delimited Room IDs"],
                                 [name: "MopWater",  type: "ENUM",   description: "Mop water mode. Optional.", constraints: mopWaterModeCodes.values().collect{ it.toUpperCase() }]]
-        command "vacuumScene",  [[name: "Scene ID*", type: "STRING", description: "Single Scene ID"]]
+        command "vacuumScene",  [[name: "Scene name or ID*", type: "STRING", description: "One scene, by name or ID (see scenesList)"]]
         command "dockControl", [[name: "Action*", type: "ENUM", constraints: DOCK_ACTIONS.keySet() as List]]
         command "diagnostics"
         command "execute", [[name: "command*", type: "STRING", description: "Advanced. e.g. find_me, set_custom_mode, get_consumable (see Tips & Troubleshooting)"],

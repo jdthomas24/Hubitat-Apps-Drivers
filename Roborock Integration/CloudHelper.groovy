@@ -12,6 +12,7 @@
      -The app runs one lookup at a time (1.1.0), so a second vacuum can't overwrite a lookup in progress.
      -1.1.0: run map is a ConcurrentHashMap.
      -1.1.1: version bump only.
+     -1.1.2: version bump only.
 */
 
 import groovy.transform.Field
@@ -21,7 +22,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.1"
+@Field static final String VERSION = "1.1.2"
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
 @Field static final int TIMEOUT_SEC = 30
 @Field static final Map run = new java.util.concurrent.ConcurrentHashMap()   // per device: [duid, id, key, topicIn, topicOut]

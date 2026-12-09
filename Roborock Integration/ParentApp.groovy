@@ -32,6 +32,9 @@
       (lookupBusy/lookupWait); the 10-min limit counts only lookups that ran. Refresh on a vacuum also re-reads
       its scenes (same 5-min cooldown; skip logged once per cooldown).
      -1.1.1: Buttons tip (one-tap actions with the vacuum's PushableButton).
+     -1.1.2: Vacuum Scene takes a scene name as well as an ID. Digits go straight through as before; a name is
+      matched (case-insensitive) on that vacuum's scenes, then any vacuum's. No match logs an error, refreshes the
+      list (5-min cooldown) and sends nothing. Idea from loverso (PR #9).
 */
 
 import groovy.transform.Field
@@ -41,7 +44,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.1.1"
+@Field static final String APP_VERSION = "1.1.2"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
@@ -503,6 +506,21 @@ Map componentConfig(String dni) {
 
 void componentScene(String dni, String sceneId) {
     if (!authData()) { logE "Scenes need a Roborock sign-in. Sign in again in the app."; return }
+    sceneId = sceneId?.trim()
+    if (!sceneId) { logE "Vacuum Scene needs a scene name or ID (see scenesList)."; return }
+    if (!(sceneId ==~ /\d+/)) {
+        String name = sceneId
+        Map all = (state.scenes ?: [:]) as Map
+        def hit = ((all[duidFor(dni)] ?: [:]) as Map).find { k, v -> v?.toString()?.equalsIgnoreCase(name) } ?:
+            all.values().collectMany { ((it ?: [:]) as Map).entrySet() as List }.find { it.value?.toString()?.equalsIgnoreCase(name) }
+        if (!hit) {
+            logE "No Roborock scene named '${name}'. Check scenesList for the exact name; the list is being refreshed."
+            componentScenesRefresh(dni, "Scene name not found")
+            return
+        }
+        sceneId = hit.key.toString()
+        logN "Scene '${name}' is ID ${sceneId}"
+    }
     String path = "/user/scene/${sceneId}/execute"
     Map rriot = authData().rriot as Map
     asynchttpPost("sceneDone", [uri: rriot.r.a, path: path, contentType: "application/json", body: [sceneId: sceneId],
@@ -834,7 +852,8 @@ private List tipsTopics() {
             body: "<p>Each vacuum's card on the main page lists its rooms and scenes with their IDs. A green dot marks the room it's cleaning now.</p>" +
                 "<p><b>roomsList</b> on the device shows each room as <i>( Room name: ID )</i>. Use the IDs with <b>Vacuum Rooms</b>, for example <code>16, 17</code>.</p>" +
                 "<p><b>Room names</b> come from your Roborock account and refresh once a day. Signed out, they stay as last known, and rooms still clean by ID.</p>" +
-                "<p><b>scenesList</b> shows your Roborock scenes (the routines you build in the Roborock app) for <b>Vacuum Scene</b> (cloud).</p>" +
+                "<p><b>scenesList</b> shows your Roborock scenes (the routines you build in the Roborock app) for <b>Vacuum Scene</b> (cloud). Give it the scene's <b>name</b> (for example <code>After Dinner</code>, not case-sensitive) or its <b>ID</b>. A name keeps working if you rebuild the scene, since that gives it a new ID; " +
+                "an ID keeps working if you rename it. Keep scene names unique.</p>" +
                 "<p><b>Added, renamed or deleted a scene?</b> The list catches up by itself:</p>" +
                 "<ul><li><b>Once a day</b>, early in the morning.</li>" +
                 "<li><b>Right away:</b> tap <b>Initialize</b> on the vacuum device. It refreshes that vacuum's scenes, at most once every 5 minutes.</li>" +
@@ -860,7 +879,7 @@ private List tipsTopics() {
                 "Pushing a button only sends a <b>pushed</b> event with its number. Your rules decide what the vacuum does.</p>",
             checklist: [
                 [title: "1. Set how many", detail: "Open the vacuum device, set <b>Set Number of Buttons</b> under Preferences and tap <b>Save Preferences</b>."],
-                [title: "2. Make the rules", detail: "In <b>Button Controller</b> (or Rule Machine), pick the vacuum as the button device and add an action per button, for example button 1 pushed: <b>Vacuum Rooms</b> 16, 17; button 2 pushed: <b>Vacuum Scene</b> with your scene's ID from scenesList."],
+                [title: "2. Make the rules", detail: "In <b>Button Controller</b> (or Rule Machine), pick the vacuum as the button device and add an action per button, for example button 1 pushed: <b>Vacuum Rooms</b> 16, 17; button 2 pushed: <b>Vacuum Scene</b> with your scene's name or ID from scenesList."],
                 [title: "3. Add dashboard tiles", detail: "On your dashboard, add a tile for the vacuum with the <b>Button</b> template and the button number. Tapping it runs that button's rule."],
                 [title: "Not using buttons?", detail: "Leave it at 1. Nothing happens unless a rule listens for it."]
             ]],

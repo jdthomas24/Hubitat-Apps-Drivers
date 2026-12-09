@@ -1,3 +1,23 @@
+**Release: Roborock Integration v1.1.2**
+Vacuum Scene now runs a scene by its name, not just its ID.
+
+**Problem:**
+- Vacuum Scene only took a scene's ID, so rules showed numbers like `4581923` instead of the scene's name.
+- Rebuilding a scene in the Roborock app gives it a new ID, which quietly broke any rule using the old one.
+
+**The Fix:**
+- **Vacuum Scene** takes the scene's **name** (for example `After Dinner`, not case-sensitive) or its **ID**. Names come from the vacuum's scenesList.
+- IDs work exactly as before, so existing rules don't change.
+- If no scene has that name, the log says so, the scene list refreshes (at most once every 5 minutes) and nothing is sent to Roborock.
+- Rooms and scenes tip, Buttons tip and README updated. Keep scene names unique, since a name matches the first scene with it.
+
+**Action needed:**
+- Update through HPM. No Done needed.
+
+Thanks to [@loverso](https://github.com/loverso) for the idea and the pull request.
+
+---
+
 **Release: Roborock Integration v1.1.1**
 The vacuum's button feature is now documented, with a Buttons tip and a note on the device page.
 
