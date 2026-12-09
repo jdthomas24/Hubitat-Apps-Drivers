@@ -1,10 +1,11 @@
 /**
  * Reolink Doorbell (Component Driver)
- * Version: 1.6.20
+ * Version: 1.6.21
  *
  * Same delegation as Reolink Camera, plus a visitor (button press) event: "pushed 1" for a ring,
  * separate from person/motion detection.
  *
+ * v1.6.21 -- Version sync (Tips page fix is in the app).
  * v1.6.20 -- Snapshot interval description matches the new on-request refresh.
  * v1.6.19 -- Version sync (login status changes are in the app and bridge).
  * v1.6.18 -- Version sync (doorbell detection is in the app).

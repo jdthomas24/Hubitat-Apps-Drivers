@@ -1,6 +1,6 @@
 /**
  * Reolink Integration (Parent App)
- * Version: 1.6.20
+ * Version: 1.6.21
  *
  * A "source" is anything answering the Reolink HTTP/JSON API (standalone camera, NVR or Home Hub),
  * each with its own IP and login; NVR/Hub channels are 0..N-1, a standalone camera is channel 0.
@@ -11,6 +11,7 @@
  * device (wired 2-5s, battery loose). Device quirks live in the README and Tips page. TODO markers
  * flag API names still to verify against firmware. Full history is in GitHub commit history.
  *
+ * v1.6.21 -- Tips & Troubleshooting jumps back to the top when a topic is picked (it kept the old scroll position).
  * v1.6.20 -- Dashboard snapshots stay current. A tile or browser loading the snapshot URL now refreshes the
  *    cached image when it's older than the device's snapshot interval (before, it only changed on Take Snapshot
  *    while events were connected). Asleep battery devices keep their last image. Snapshot replies ask browsers not to cache.
@@ -641,7 +642,7 @@ def tipsPage(params = null) {
     def nextTopic = topicIndex + 1 < topics.size() ? topics[topicIndex + 1] : null
     dynamicPage(name: "tipsPage", title: "Tips & Troubleshooting") {
         section(sectionClass: "app-ui-links reolink-tips-index app-ui-navigation") {
-            paragraph rawHtml: true, tipsStylesHtml()
+            paragraph rawHtml: true, tipsStylesHtml() + scrollToTopHtml()
             topics.groupBy { it.group }.each { group, entries ->
                 paragraph rawHtml: true, "<div class='reolink-status-heading font-semibold mt-2'>${group}</div>"
                 entries.each { entry ->
@@ -666,6 +667,17 @@ def tipsPage(params = null) {
             }
         }
     }
+}
+
+/**
+ * Picking a topic reloads tipsPage itself, and the hub keeps the old scroll position. A failing hidden image
+ * runs the reset, since script tags in paragraphs don't run in the newer UI. Re-run briefly in case the UI
+ * restores scroll after rendering.
+ */
+private String scrollToTopHtml() {
+    "<img src='data:,' alt='' style='display:none' onerror=\"var f=function(){window.scrollTo(0,0);" +
+        "document.querySelectorAll('*').forEach(function(e){if(e.scrollTop>0)e.scrollTop=0})};" +
+        "f();setTimeout(f,60);setTimeout(f,300)\">"
 }
 
 private String tipsStylesHtml() {

@@ -1,3 +1,18 @@
+**Release: Reolink Integration v1.6.21**
+Tips & Troubleshooting now jumps back to the top when you pick a topic.
+
+**Problem:**
+- Picking a topic near the bottom of the Tips & Troubleshooting list, or using **Next topic** at the end of an article, opened the new topic but kept the page scrolled down. You had to scroll back up to read it.
+
+**The Fix:**
+- The page now returns to the top each time a topic opens.
+
+**Action needed:**
+- HPM users: update through HPM now
+- Built-in users: no action needed, fixes come with a future Hubitat platform update (possibly sooner on beta firmware)
+
+---
+
 **Release: Reolink Integration v1.6.20**
 Dashboard snapshot tiles now update on their own instead of showing the same picture forever.
 
