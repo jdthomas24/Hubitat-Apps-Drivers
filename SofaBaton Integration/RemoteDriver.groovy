@@ -45,7 +45,7 @@ import groovy.transform.Field
 // Activity on/off by DNI, per hub device. Memory only; after a reboot the Activities' own switch values are used.
 @Field static final java.util.concurrent.ConcurrentHashMap ACT_ON = new java.util.concurrent.ConcurrentHashMap()
 
-def version() { return "1.1.8" }
+def version() { return "1.1.9" }
 
 metadata {
     definition (name: "Sofabaton Remote", namespace: "jdthomas24", author: "Jason Thomas (fork of Derek Osborn/dJOS1475, building on Mike Maxwell/mike.maxwell, Gassgs, SViel)", importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/SofaBaton%20Integration/RemoteDriver.groovy") {

@@ -41,12 +41,15 @@
      -Tips page scrolls to the top on open (1.1.7); it could open at the main page's scroll position.
      -Hub switch (1.1.8): Edit Hub picks the activity the hub device's On starts (default: last used).
       The hub card shows it. The Remote driver tracks the switch state.
+     -X2 MAC checks (1.1.9): Add Hub blocks an invalid MAC, a MAC already added, and a found hub and typed MAC
+      that disagree, and warns when a typed MAC hasn't sent any traffic. An X2 hub with no reply while
+      another MAC is sending shows a wrong-MAC hint on its card.
 */
 
 import groovy.transform.Field
 
 @Field static final String APP_NAME = "Sofabaton Integration"
-@Field static final String APP_VERSION = "1.1.8"
+@Field static final String APP_VERSION = "1.1.9"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com"   // TODO: release thread
 @Field static final String COFFEE_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "start"
@@ -331,6 +334,11 @@ private String hubCardHtml(hub, List activities) {
         String seen = hub.currentValue("lastMqttMessage")
         card << "<div class='${seen ? 'hub-text-success' : 'hub-text-warning'}' style='margin-top:6px;font-size:0.8em'>"
         card << (seen ? "Last heard from hub: ${seen}" : "Waiting for the hub to reply") << "</div>"
+        List other = seen ? [] : (getBridge()?.getDiscoveredMacs() ?: [])
+        if (other) {
+            card << "<div class='hub-text-warning' style='margin-top:4px;font-size:0.8em'>Hubitat is hearing from ${other.join(', ')}, which isn't added. " +
+                "If that's this X2, the MAC here is wrong: tap Remove Hub, then Add a Hub and pick it with Find My X2.</div>"
+        }
     }
     if (!activities) {
         card << "<div class='text-color-secondary' style='margin-top:10px;font-size:0.85em'>"
@@ -621,6 +629,12 @@ def addHubPage(params = [:]) {
                         paragraph "<span class='hub-text-warning'>Nothing yet. Volume and channel presses don't count, it has to be an activity change.</span>"
                     }
                     input name: "newHubMac", type: "text", title: "Or enter the MAC manually (optional)", required: false, submitOnChange: true
+                    String typed = normMac(newHubMac)
+                    if (typed.length() == 12 && !normMac(newHubMacPick) && !(typed in found)) {
+                        paragraph "<span class='hub-text-warning' style='font-size:14px;'>Hubitat hasn't heard from ${typed} yet." +
+                            (found ? " It is hearing from ${found.join(', ')}. If that's this X2, pick it above instead." : " Start an activity on this X2, then tap Check Again.") +
+                            " The X2 uses its own MAC in MQTT, which may not match the one on the box or in your router.</span>"
+                    }
                 }
             }
         }
@@ -649,10 +663,25 @@ private List hubMissing(editingHub) {
     if (!newHubName) missing << "Hub Name"
     if (!model) missing << "Hub Model"
     if (!editingHub && model == "X1S" && !newHubIp) missing << "Hub IP Address"
-    if (!editingHub && model == "X2" && !(newHubMacPick ?: newHubMac)) missing << "your X2 (Find My X2 or the MAC)"
+    if (!editingHub && model == "X2") {
+        String pick = normMac(newHubMacPick)
+        String typed = normMac(newHubMac)
+        if (!pick && !typed) missing << "your X2 (Find My X2 or the MAC)"
+        else if (newHubMac && typed.length() != 12) missing << "a valid 12-character MAC"
+        else if (pick && typed && pick != typed) missing << "one MAC only (the hub you picked and the MAC you typed differ, clear one)"
+        else {
+            def taken = getBridge()?.getChildDevice(chosenX2Mac())
+            if (taken) missing << "a MAC not already added (${taken.getLabel()} uses it)"
+        }
+    }
     if (model == "X2" && newHubBuiltIn == false && !newHubMqttHost) missing << "Broker Host/IP"
     return missing
 }
+
+// Bare uppercase hex, the X2 DNI format.
+private String normMac(String mac) { return (mac ?: "").replaceAll(/[^A-Fa-f0-9]/, "").toUpperCase() }
+
+private String chosenX2Mac() { return normMac(newHubMacPick) ?: normMac(newHubMac) }
 
 // Runs on mainPage after Save. Returns an error to show there, or null when saved.
 private String saveHubForm() {
@@ -670,7 +699,7 @@ private String saveHubForm() {
         createHttpHub(newHubName, newHubIp)
     } else {
         logInfo "adding X2 hub '${newHubName}'"
-        createMqttHub(newHubName, newHubMacPick ?: newHubMac, builtIn, newHubMqttHost, newHubMqttPort ?: "1883", newHubMqttUser, newHubMqttPass)
+        createMqttHub(newHubName, chosenX2Mac(), builtIn, newHubMqttHost, newHubMqttPort ?: "1883", newHubMqttUser, newHubMqttPass)
     }
     return null
 }
@@ -732,9 +761,14 @@ private void createMqttHub(String name, String mac, boolean builtIn, String host
         logErr "cannot add hub '$name': Bridge device not found"
         return
     }
-    String dni = (mac ?: "").replaceAll(/[^A-Fa-f0-9]/, "").toUpperCase()
+    String dni = normMac(mac)
     if (dni.length() != 12) {
         logErr "cannot add hub '$name': '$mac' is not a valid 12-character MAC"
+        return
+    }
+    def existing = bridge.getChildDevice(dni)
+    if (existing) {
+        logErr "cannot add hub '$name': MAC $dni is already used by ${existing.getLabel()}"
         return
     }
     def hub = bridge.createRemoteDevice(dni, name)
@@ -1011,7 +1045,9 @@ private List tipsTopics() {
                 "<p>Your activities appear automatically within a few seconds, named after the hub, e.g. <code>Living Room-Watch Apple TV</code>, " +
                 "so they group together in Room Lighting and other device pickers. Tap <b>Done</b> on the main page when finished.</p>" +
                 exampleBoxHtml("<b>Added or renamed an activity in the Sofabaton app?</b><br>Tap <b>Refresh Activities</b> on the hub. " +
-                    "Names you set in Hubitat are never overwritten."),
+                    "Names you set in Hubitat are never overwritten.") +
+                "<p><b>More than one X2?</b> Do step 2 on each one, pointing them all at the same broker. Then add each hub the same way, one at a time. " +
+                "Start an activity on the hub you're adding so Find My X2 lists it, and pick it rather than typing the MAC.</p>",
             warning: "<b>Find My X2 needs an activity change.</b><br>Volume, channel, and other button presses never touch the network, so they won't show up."],
         [id: "x2buttons", label: "4. Remote buttons (optional)", title: "Control Hubitat with remote buttons", group: "X2 setup", icon: "pi-th-large",
             body: "<p>Turn spare keys on the remote (A, B, C, or a color key) into buttons that control anything in Hubitat.</p>" +
@@ -1066,6 +1102,11 @@ private List tipsTopics() {
         [id: "x2missing", label: "X2 activities missing", title: "X2 activities missing or out of date", group: "Troubleshooting", icon: "pi-exclamation-triangle",
             body: "<p>Activity lists and button names refresh automatically every 3 hours. For an immediate update, tap <b>Refresh Activities</b> on the hub. If the banner says <b>Waiting for your X2</b>, the hub isn't replying: " +
                 "recheck X2 setup step 2, then run <b>Force Reconnect</b> on the Bridge device.</p>" +
+                "<p><b>Hub added but nothing loads, while another X2 works?</b> The MAC is probably wrong. If the hub card says Hubitat is hearing from a MAC that isn't added, " +
+                "tap <b>Remove Hub</b>, then add it again and pick that MAC with <b>Find My X2</b>. The MAC on the box or in your router may not match the one the X2 uses in MQTT.</p>" +
+                "<p><b>Check the connections:</b> ${HUBITAT_PILL} <b>Settings &rarr; Connections &rarr; MQTT</b> lists everything connected to the built-in broker. " +
+                "Each X2 shows as <code>sofabaton_&lt;mac&gt;</code> and this integration as <code>sofabaton-hubitat-&lt;id&gt;</code>. " +
+                "No <code>sofabaton_</code> entry for an X2 means its MQTT setup (X2 step 2) isn't right. No <code>sofabaton-hubitat-</code> entry means the Bridge isn't connected: run <b>Force Reconnect</b>.</p>" +
                 "<p>An activity deleted in the Sofabaton app shows <b>Not on hub</b>, with a Remove button on the main page. It's never deleted automatically, so your rules don't break unexpectedly.</p>"],
         [id: "traffic", label: "What creates MQTT traffic", title: "What creates MQTT traffic", group: "Troubleshooting", icon: "pi-info-circle",
             body: "<p>From the remote: starting or switching an activity, Power Off, and keys assigned to your Hubitat Control remote (X2 setup, step 4). " +

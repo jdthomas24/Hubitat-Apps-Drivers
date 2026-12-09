@@ -37,7 +37,8 @@
      -Subscriptions are versioned. Any refresh adds new ones after a driver update, no reconnect needed.
      -Log level comes from the app and cascades Bridge -> Remotes -> Activities. Log lines
       from every Sofabaton device go up to the app via childLog, labeled by source.
-     -Unknown MACs seen on activity_control_up are kept for Add Hub's "Find My X2".
+     -Any message from an unknown MAC is kept for Add Hub's "Find My X2" and the app's
+      wrong-MAC hint (1.1.9; was activity changes only). Logged once per MAC.
      -connectToBuiltInBroker may not fire mqttClientStatus, so a 3s check subscribes if needed.
      -Connection state comes from interfaces.mqtt.isConnected(). A state flag raced.
      -initialize() reconnects at hub startup, since MQTT connections don't survive a reboot.
@@ -56,7 +57,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 import hubitat.helper.MQTTHelper
 
-def version() { return "1.1.8" }
+def version() { return "1.1.9" }
 
 @Field static final Integer SUBS_VERSION = 2
 @Field static final Integer REQ_TIMEOUT = 5
@@ -586,7 +587,7 @@ void parse(String description) {
 
         def hub = getChildDevice(mac)
         if (!hub) {
-            if (kind == "activity/activity_control_up") rememberMac(mac)
+            if (mac ==~ /[0-9A-F]{12}/) rememberMac(mac)   // other clients can share these topic shapes
             return
         }
         if (logFull()) slog("debug", "MQTT topic=${msg.topic}, payload=${msg.payload}")
@@ -638,7 +639,8 @@ List getDiscoveredMacs() {
 
 private void rememberMac(String mac) {
     Map seen = state.discoveredMacs ?: [:]
-    if (!seen[mac] && logNormal()) slog("info", "found X2 hub $mac")
+    if (seen[mac] && now() - (seen[mac] as Long) < 60000L) return   // one state write a minute per MAC
+    if (!seen[mac] && logNormal()) slog("info", "traffic from X2 $mac, not added as a hub yet")
     seen[mac] = now()
     if (seen.size() > 5) seen = seen.sort { a, b -> b.value <=> a.value }.take(5)
     state.discoveredMacs = seen
