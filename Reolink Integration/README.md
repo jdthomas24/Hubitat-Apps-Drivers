@@ -92,6 +92,14 @@ Other PoE and WiFi cameras outside the battery line are expected to work standal
 - **Recording control is NVR/Hub only**, and the master record switch applies to every channel at once (a Reolink API limitation). Use presets to control individual channels.
 - **Spotlight auto in Hubitat** updates right away when changed from Hubitat. A change made in the Reolink app shows after a Refresh (read at most every 10 minutes) or Check > abilities.
 
+## Dashboard snapshots
+
+1. On the camera's device page, run **Take Snapshot** once. This creates the **snapshotUrl** attribute.
+2. On the dashboard, add a tile with the **Image** template and paste that URL.
+3. Set the tile's refresh to the device's **Snapshot interval** or longer (default 30 seconds).
+
+When a tile loads the image and the saved one is older than the Snapshot interval, the app gets a fresh one from the camera first, so cameras are only asked while something is showing the image. A battery device that's asleep keeps its last image instead of being woken, and while a source has fallen back to polling its images refresh at most every 5 minutes.
+
 ## Login problems
 
 - **Wrong password:** after the device rejects the password, the app stops logging in to that source until you save the password again (or tries once every 30 minutes), so it doesn't use up the device's login attempts.

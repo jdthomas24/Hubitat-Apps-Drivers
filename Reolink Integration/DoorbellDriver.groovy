@@ -1,10 +1,11 @@
 /**
  * Reolink Doorbell (Component Driver)
- * Version: 1.6.19
+ * Version: 1.6.20
  *
  * Same delegation as Reolink Camera, plus a visitor (button press) event: "pushed 1" for a ring,
  * separate from person/motion detection.
  *
+ * v1.6.20 -- Snapshot interval description matches the new on-request refresh.
  * v1.6.19 -- Version sync (login status changes are in the app and bridge).
  * v1.6.18 -- Version sync (doorbell detection is in the app).
  * v1.6.17 -- Version sync (banner spacing is in the app).
@@ -94,7 +95,7 @@ metadata {
         input name: "pollIntervalSec", type: "number", title: "Poll interval (sec)", defaultValue: 5,
             description: "How often motion/AI/visitor state is checked. Doesn't affect the snapshot."
         input name: "snapshotIntervalSec", type: "number", title: "Snapshot interval (sec)", defaultValue: 30,
-            description: "How often the dashboard snapshot image refreshes. A tile's own refresh can't make it newer than this."
+            description: "Oldest a dashboard snapshot can get. A tile loading the image gets a new one once it's older than this."
         // Permanent per-device lock, same behavior as the camera driver.
         input name: "excludeFromRecordingPresets", type: "bool",
             title: "🔒 Exclude this device from ALL recording presets", defaultValue: false,

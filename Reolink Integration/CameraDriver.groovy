@@ -1,10 +1,11 @@
 /**
  * Reolink Camera (Component Driver)
- * Version: 1.6.19
+ * Version: 1.6.20
  *
  * No HTTP of its own: everything goes through parent.componentX(this, ...), using the sourceId
  * and channel data values.
  *
+ * v1.6.20 -- Snapshot interval description matches the new on-request refresh.
  * v1.6.19 -- Version sync (login status changes are in the app and bridge).
  * v1.6.18 -- Version sync (doorbell detection is in the app).
  * v1.6.17 -- Version sync (banner spacing is in the app).
@@ -113,7 +114,7 @@ metadata {
         input name: "pollIntervalSec", type: "number", title: "Poll interval (sec)", defaultValue: 30,
             description: "How often motion/AI state is checked. Doesn't affect the snapshot."
         input name: "snapshotIntervalSec", type: "number", title: "Snapshot interval (sec)", defaultValue: 30,
-            description: "How often the dashboard snapshot image refreshes. A tile's own refresh can't make it newer than this."
+            description: "Oldest a dashboard snapshot can get. A tile loading the image gets a new one once it's older than this."
         // Permanent per-device lock, read by the app inside componentLoadPreset().
         // Only blocks preset-driven writes; direct manual commands still work.
         input name: "excludeFromRecordingPresets", type: "bool",

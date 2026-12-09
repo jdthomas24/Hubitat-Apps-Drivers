@@ -1,11 +1,12 @@
 /**
  * Reolink Device Bridge (Internal Parent Driver)
- * Version: 1.6.19
+ * Version: 1.6.20
  *
  * Not user-facing. One per source, managed by the app. Holds the Baichuan TCP event subscription
  * (cmd_id 31) and is the parent of that source's Camera/Doorbell devices (Hubitat only nests
  * device-owned children). componentX() calls from children pass straight up to the app.
  *
+ * v1.6.20 -- Version sync (snapshot refresh is in the app).
  * v1.6.19 -- "login" attribute (OK, or Failed: <reason>) so dashboards and rules can see login trouble.
  * v1.6.18 -- Version sync (doorbell detection is in the app).
  * v1.6.17 -- Version sync (banner spacing is in the app).

@@ -1,3 +1,26 @@
+**Release: Reolink Integration v1.6.20**
+Dashboard snapshot tiles now update on their own instead of showing the same picture forever.
+
+**Problem:**
+- The automatic snapshot refresh was skipped whenever a camera's real-time event connection was up, which is almost all the time. The saved image only changed when someone pressed **Take Snapshot**, so the Snapshot interval setting did nothing.
+- The snapshot was served without telling the browser not to cache it. Even after a manual Take Snapshot, a browser or dashboard tile could keep showing the image it already had.
+- The Tips page said the picture refreshed every Snapshot interval, which wasn't true.
+
+**The Fix:**
+- **Refresh when viewed:** when a dashboard tile or browser loads the snapshot URL and the saved image is older than the device's **Snapshot interval** (default 30s), the app gets a fresh one from the camera first. Cameras are only asked while something is actually showing the image, so there's no extra hub or camera load otherwise.
+- **Battery devices:** an asleep battery device keeps its last image instead of being woken up for a snapshot.
+- **Fallback polling:** while a source has fallen back to polling, images refresh at most every 5 minutes, same as before.
+- **No caching:** snapshot replies now tell browsers not to cache the image.
+- **Docs:** the Snapshot tiles topic in Tips & Troubleshooting and a new Dashboard snapshots section in the README walk through setup: run Take Snapshot once, add an Image tile with the snapshotUrl, and set the tile refresh to the Snapshot interval or longer.
+
+**Action needed:**
+- HPM users: update through HPM now
+- Built-in users: no action needed, fixes come with a future Hubitat platform update (possibly sooner on beta firmware)
+
+Thanks to @USER for the detailed report and logs.
+
+---
+
 **Release: Reolink Integration v1.6.19**
 Login trouble is easier to understand, and the app no longer helps lock out a device after a password change.
 

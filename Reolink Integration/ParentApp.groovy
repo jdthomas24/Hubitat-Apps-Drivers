@@ -1,6 +1,6 @@
 /**
  * Reolink Integration (Parent App)
- * Version: 1.6.19
+ * Version: 1.6.20
  *
  * A "source" is anything answering the Reolink HTTP/JSON API (standalone camera, NVR or Home Hub),
  * each with its own IP and login; NVR/Hub channels are 0..N-1, a standalone camera is channel 0.
@@ -11,6 +11,9 @@
  * device (wired 2-5s, battery loose). Device quirks live in the README and Tips page. TODO markers
  * flag API names still to verify against firmware. Full history is in GitHub commit history.
  *
+ * v1.6.20 -- Dashboard snapshots stay current. A tile or browser loading the snapshot URL now refreshes the
+ *    cached image when it's older than the device's snapshot interval (before, it only changed on Take Snapshot
+ *    while events were connected). Asleep battery devices keep their last image. Snapshot replies ask browsers not to cache.
  * v1.6.19 -- Login trouble is easier to read and no longer makes lockouts worse. After a wrong password (-502)
  *    the app stops logging in to that source until the password is saved again (one retry every 30 min).
  *    A lockout (-506) with only 0-2 failures from Hubitat is attributed to another app or device. Login status
@@ -917,14 +920,20 @@ private List tipsTopics() {
             ].join("")],
         [id: "snapshots", label: "Snapshot tiles", title: "Snapshot tiles on dashboards", group: "Recording & snapshots", icon: "pi-image",
             body: [
-                "<p>" + ("Snapshot URLs point at a local relay endpoint on this app, not the camera directly -- " +
-                "the camera is only contacted on its own snapshot interval (separate from poll interval), and " +
-                "the relay just serves whatever's cached. A dashboard tile can refresh as often as you like, " +
-                "but the picture only actually changes as often as that device's snapshot interval -- the " +
-                "tile's own refresh setting doesn't matter. Poll interval should stay tight for responsive " +
-                "motion automations; snapshot interval only affects image freshness and can stay looser " +
-                "(default 30s). If a tile feels slow to update, lower the device's snapshot interval, not the " +
-                "poll interval.") + "</p>"
+                "<p>" + ("<b>Setup:</b> on the camera's device page, run <b>Take Snapshot</b> once. That creates the " +
+                "<b>snapshotUrl</b> attribute. On the dashboard, add a tile with the <b>Image</b> template, paste that URL, " +
+                "and set the tile's refresh to the device's <b>Snapshot interval</b> or longer (default 30s). " +
+                "The URL stays the same, so you only set it up once.") + "</p>",
+                "<p>" + ("<b>How it refreshes:</b> the URL points at this app on your hub, not the camera. When a tile or " +
+                "browser loads it and the saved image is older than the Snapshot interval, the app gets a new one from " +
+                "the camera first. Cameras are only asked while something is showing the image, and a tile refreshing " +
+                "faster than the Snapshot interval just gets the same picture again.") + "</p>",
+                "<p>" + ("<b>Exceptions:</b> a battery device that's asleep keeps its last image instead of being woken. " +
+                "While a source has fallen back to polling, its images refresh at most every 5 minutes. " +
+                "Take Snapshot always gets a new image right away.") + "</p>",
+                "<p>" + ("<b>Picture not changing?</b> Make sure you're on 1.6.20 or newer, check the tile uses the current " +
+                "snapshotUrl (run Take Snapshot again if the device was re-created), and set the app's log level to " +
+                "Normal to see failed snapshot requests.") + "</p>"
             ].join("")],
         [id: "logging", label: "Log levels", title: "Log levels", group: "Logging", icon: "pi-file",
             body: [
@@ -4011,6 +4020,7 @@ private void cacheSnapshot(child, sourceId, channel) {
     }
     try {
         uploadHubFile(snapshotFileName(child.deviceNetworkId), imageBytes)
+        child.updateDataValue("snapshotAt", now().toString())
     } catch (e) {
         log.warn "Reolink source ${sourceId} ch ${channel}: failed to write snapshot to hub file storage -- ${e.message}"
     }
@@ -4115,6 +4125,7 @@ def handleSnapshotRequest() {
         return
     }
 
+    refreshSnapshotIfStale(child)
     byte[] cached = null
     try {
         cached = downloadHubFile(snapshotFileName(dni))
@@ -4125,7 +4136,34 @@ def handleSnapshotRequest() {
         render status: 404, data: "No snapshot cached yet for this device -- wait for the next poll cycle or run takeSnapshot", contentType: "text/plain"
         return
     }
-    render contentType: "image/jpeg", data: cached
+    try {
+        render contentType: "image/jpeg", data: cached, headers: ["Cache-Control": "no-store, max-age=0"]
+    } catch (e) {
+        render contentType: "image/jpeg", data: cached
+    }
+}
+
+/**
+ * v1.6.20: refreshes the cache from the camera when a request finds it older than the device's snapshot
+ * interval (fallback floor applies while the source is polling). Cameras are only asked while something is
+ * actually showing the image. An asleep battery device keeps its last image instead of being woken.
+ */
+private void refreshSnapshotIfStale(child) {
+    try {
+        if (child.currentValue("sleepStatus") == "asleep") return
+        def sourceId = child.getDataValue("sourceId") as Integer
+        def channel = child.getDataValue("channel") as Integer
+        boolean fallback = settings["useEventSubscription_${sourceId}"] != false && !isSourceEventConnected(sourceId)
+        long maxAgeMs = snapshotSeconds(child, fallback) * 1000L
+        long nowMs = now()
+        long last = Math.max(((child.getDataValue("snapshotAt") ?: "0") as Long),
+            ((child.getDataValue("snapshotTriedAt") ?: "0") as Long))
+        if (nowMs - last < maxAgeMs) return
+        child.updateDataValue("snapshotTriedAt", nowMs.toString()) // a failing camera isn't retried every request
+        cacheSnapshot(child, sourceId, channel)
+    } catch (e) {
+        logNormal "Reolink Integration: on-request snapshot refresh for ${child?.displayName} failed -- ${e.message}"
+    }
 }
 
 /**
