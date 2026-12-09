@@ -1,3 +1,21 @@
+**Release: Reolink Integration v1.6.22**
+One doorbell press now gives one button event instead of several.
+
+**Problem:**
+- After a ring, the doorbell keeps reporting the press for several seconds. Every motion or person change during that time (someone walking up, setting a package down, walking away) fired another **pushed 1**, so one press could trigger a ring rule four or five times.
+
+**The Fix:**
+- The doorbell now sends **pushed 1** only when a new ring starts. It's ready for the next ring once the doorbell stops reporting the press, or after 60 seconds if that's missed.
+- No Rule Machine debounce or virtual switch needed.
+
+**Action needed:**
+- HPM users: update through HPM now
+- Built-in users: no action needed, fixes come with a future Hubitat platform update (possibly sooner on beta firmware)
+
+Thanks to @USER for the event log that showed it.
+
+---
+
 **Release: Reolink Integration v1.6.21**
 Tips & Troubleshooting now jumps back to the top when you pick a topic.
 

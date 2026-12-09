@@ -1,6 +1,6 @@
 /**
  * Reolink Integration (Parent App)
- * Version: 1.6.21
+ * Version: 1.6.22
  *
  * A "source" is anything answering the Reolink HTTP/JSON API (standalone camera, NVR or Home Hub),
  * each with its own IP and login; NVR/Hub channels are 0..N-1, a standalone camera is channel 0.
@@ -11,6 +11,7 @@
  * device (wired 2-5s, battery loose). Device quirks live in the README and Tips page. TODO markers
  * flag API names still to verify against firmware. Full history is in GitHub commit history.
  *
+ * v1.6.22 -- Version sync (doorbell ring fix is in the Doorbell driver).
  * v1.6.21 -- Tips & Troubleshooting jumps back to the top when a topic is picked (it kept the old scroll position).
  * v1.6.20 -- Dashboard snapshots stay current. A tile or browser loading the snapshot URL now refreshes the
  *    cached image when it's older than the device's snapshot interval (before, it only changed on Take Snapshot

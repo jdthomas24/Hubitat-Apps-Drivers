@@ -1,10 +1,12 @@
 /**
  * Reolink Doorbell (Component Driver)
- * Version: 1.6.21
+ * Version: 1.6.22
  *
  * Same delegation as Reolink Camera, plus a visitor (button press) event: "pushed 1" for a ring,
  * separate from person/motion detection.
  *
+ * v1.6.22 -- One button press = one "pushed" event (was repeating on every motion/AI change while the
+ *            doorbell still reported the ring).
  * v1.6.21 -- Version sync (Tips page fix is in the app).
  * v1.6.20 -- Snapshot interval description matches the new on-request refresh.
  * v1.6.19 -- Version sync (login status changes are in the app and bridge).
@@ -388,11 +390,15 @@ def parseReolinkState(aiState, mdState, String source = "poll") {
         if (device.getDataValue("powerMode")) updatePowerSummary()
         state.v166Cleanup = true
     }
-    // TODO confirm the visitor/doorbell-press field name in your firmware's GetAiState/GetMdState payload
-    def visitorPressed = aiState?.visitor?.alarm_state == 1
-    if (visitorPressed) {
+    // v1.6.22: one "pushed" per ring. The doorbell keeps reporting visitor for several seconds, and every
+    // motion/AI push in that window repeated it. Re-arms when visitor clears, or after 60s if the clear is missed.
+    boolean visitorPressed = aiState?.visitor?.alarm_state == 1
+    long nowMs = now()
+    if (visitorPressed && (state.visitorActive != true || nowMs - ((state.lastRingAt ?: 0) as Long) > 60000L)) {
+        state.lastRingAt = nowMs
         push(1)
     }
+    state.visitorActive = visitorPressed
     def motionActive = mdState?.state == 1
     sendIfChanged("motion", motionActive ? "active" : "inactive")
     if (motionActive) activeTypes << "motion"
