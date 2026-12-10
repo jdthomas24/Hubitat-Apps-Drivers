@@ -117,6 +117,17 @@
                 "Cleaning",
                 "Appliances"
             ]
+        },
+        {
+            "name": "Bambu Lab Integration",
+            "category": "Integrations",
+            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Bambu%20Lab%20Integration/packagemanifest.json",
+            "description": "Local monitoring of Bambu Lab 3D printers over your network, with optional control: print status, temperatures, errors in plain English, AMS filament left with empty and low alerts, and a dashboard tile. Finds printers on the network and reconnects when their IP changes. Bambu Cloud and Handy keep working.",
+            "descriptive": "",
+            "tags": [
+                "3D Printing",
+                "Monitoring"
+            ]
         }
     ]
 }
