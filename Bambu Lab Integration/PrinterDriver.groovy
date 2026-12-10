@@ -34,9 +34,9 @@
       chamber_light* node (H2D has two).
      -After a command the driver listens 5 s and checks the result at the end of that window: done, refused
       (err_code 84033543 or HMS 0500_0500_0001_0007, not counted as an error) or ignored (after a second check).
-     -Errors: on a new code the driver fetches HMS/<module>.json from this integration's GitHub folder
-      (ha-bambulab's English list, MIT) and keeps only that line in memory, for errorText, the log and a Wiki
-      link. After a reboot or driver save, text for errors still showing is fetched again quietly. Nothing goes to Bambu.
+     -Errors: opt-in (app's Error descriptions, off by default, 1.0.0). When on, a new code fetches HMS/<module>.json
+      from this integration's GitHub folder (ha-bambulab's English list, MIT) and keeps only that line in memory, for
+      errorText, the log and a Wiki link; refetched quietly after a reboot. When off, nothing is fetched: codes only.
      -Door-open HMS notices (0.2.6) are left out of the errors: door covers them.
      -door from print.stat bit 0x00800000; firmwareUpdate from upgrade_state; external spools from vir_slot
       254/255 (or vt_tray), shown once loaded.
@@ -982,7 +982,8 @@ private Map hmsCache() {
 private void announce(String code) {
     Map hit = hmsCache()[code] as Map
     if (hit?.t) { logE "printer error ${code}: ${hit.t} ${hit.u}"; return }
-    if (!hmsLookup(code)) logE "printer error ${code}. Look it up: ${WIKI_HOME}"
+    if (!hmsLookup(code)) logE "printer error ${code}. Look it up: ${WIKI_HOME}" +
+        (hmsAllowed() ? "" : " (turn on Error descriptions in the app for plain-English text)")
 }
 
 private void errorText(List codes) {
@@ -1007,8 +1008,14 @@ private String hmsFile(String hex) {
     return (AMS_FAMILY.containsKey(p) && hex.length() >= 4 && hex[2..3] ==~ /0[0-7]/) ? p + "00" : hex.take(4)
 }
 
+// Opt-in from the app. Off (or no answer): no request leaves the hub.
+private boolean hmsAllowed() {
+    try { return parent?.errorLookupOn() == true } catch (e) { return false }
+}
+
 // true if a lookup started (once per code per driver run). quiet: refill after a reboot, no log.
 private boolean hmsLookup(String code, boolean quiet = false) {
+    if (!hmsAllowed()) return false
     Map m = mem()
     Set asked = (m.hmsAsked ?: (m.hmsAsked = java.util.concurrent.ConcurrentHashMap.newKeySet())) as Set
     if (!asked.add(code)) return false

@@ -5,11 +5,14 @@ The first full release. Out of beta after weeks of daily printing on two H2Ds.
 - The integration was still labeled beta, so it wasn't listed in HPM's keyword search and the README pointed people to a manifest URL.
 - Tips & Troubleshooting had no topic on which printers are supported or how logging works.
 - The Sign in with Bambu tip still said to tap Done after Add, from before the Save printer button.
+- Error text was looked up on GitHub automatically, with no way to keep the hub fully offline and no clear explanation of what went online.
 
 **The Fix:**
 - Version 1.0.0 on the app and both drivers. Listed in HPM: search by keywords for **Bambu Lab Integration**.
 - New Tips topic **Supported models**: tested on the H2D with an AMS and an AMS HT. H2S, X1, P1 and A1 should work but aren't tested yet.
 - New Tips topic **Logging**: what Errors Only, Normal and Full show, and that Full turns itself off after 30 minutes.
+- New **Error descriptions** setting in Quick Settings, **off by default** (opt-in). Off: errors show as codes and nothing leaves your hub. On: plain-English text and a Wiki link, read from this integration's GitHub folder the first time a code appears. Rules work the same either way.
+- New Tips topic **Error descriptions** and a README section covering exactly what is sent, who sees it, what's kept and everything the integration does online.
 - Sign in with Bambu tip now says Add, then Save printer.
 - README: Supported models table, HPM search, and Hubitat 2.3.0 or later to match the manifest.
 
@@ -17,7 +20,7 @@ The first full release. Out of beta after weeks of daily printing on two H2Ds.
 If you have an H2S, X1, P1 or A1, tap **Diagnostics** on the printer device and post the report in the forum thread, even if everything works. Confirmed models get added to the list.
 
 **Action needed:**
-- Beta users: update through HPM. No Done needed. GitHub can take several minutes to serve new files, so check that all three files show 1.0.0 after updating.
+- Beta users: update through HPM. No Done needed. Error descriptions now starts off, so to keep plain-English error text, turn on **Error descriptions** in Quick Settings and tap Done. GitHub can take several minutes to serve new files, so check that all three files show 1.0.0 after updating.
 - New users: HPM, Install, Search by Keywords, **Bambu Lab Integration**.
 
 ---

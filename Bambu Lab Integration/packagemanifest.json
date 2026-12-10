@@ -1,6 +1,6 @@
 {
     "packageName": "Bambu Lab Integration",
-    "releaseNotes": "v1.0.0: First full release. Local monitoring of Bambu Lab printers with optional control, Find printers and automatic reconnect when a printer's IP changes, optional Sign in with Bambu for access codes, AMS slots with filament left plus empty and low alerts, and a dashboard tile. Tested on the H2D; H2S, X1, P1 and A1 testers wanted. New Tips topics: Supported models and Logging. Beta users: update through HPM, no Done needed. Full history of the 0.x betas is in ReleaseNotes.md.",
+    "releaseNotes": "v1.0.0: First full release. Local monitoring of Bambu Lab printers with optional control, Find printers and automatic reconnect when a printer's IP changes, optional Sign in with Bambu for access codes, AMS slots with filament left plus empty and low alerts, and a dashboard tile. Tested on the H2D; H2S, X1, P1 and A1 testers wanted. New: Error descriptions is now opt-in (Quick Settings, off by default), so nothing leaves your hub unless you turn it on; beta users who want plain-English error text, turn it on and tap Done. New Tips topics: Supported models, Error descriptions and Logging. Full history of the 0.x betas is in ReleaseNotes.md.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Bambu%20Lab%20Integration",
     "author": "jdthomas24",
     "version": "1.0.0",

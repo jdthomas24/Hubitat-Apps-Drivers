@@ -12,6 +12,7 @@
       Check intervals, temperature step and units are printer device preferences.
      -Equipment page as IntelliCenter, one section per printer; state.pushedExcluded is per printer.
      -One log level for everything; children log through childLog(). Full turns off after 30 minutes.
+     -Error descriptions (1.0.0): opt-in errorLookup, off by default; printers ask errorLookupOn() before any GitHub fetch.
      -UI per HubitatAppUiTemplate (Reolink, gopher.ny). legacyLightThemeCss() covers pre-2.5.3 firmware.
      -Find printers (0.2.20): M-SEARCH for urn:bambulab-com:device:3dprinter:1 over UDP to 1990 (multicast and
       broadcast) and 1900, plus the hub's SSDP discovery. Replies carry the IP (Location) and serial (USN).
@@ -139,6 +140,8 @@ def mainPage() {
                 defaultValue: "5", width: 12
             input "stopAfter", "enum", title: "Stop searching after", options: ["6": "6 hours", "24": "24 hours", "72": "3 days", "0": "Never"],
                 defaultValue: "24", width: 12
+            input "errorLookup", "bool", title: "Error descriptions (looks up error text online)", defaultValue: false, width: 12,
+                description: "Off: printer errors show as codes only and nothing leaves your hub. On: the first time a code appears, its plain-English text and Wiki link are read from this integration's GitHub folder. See Tips, Error descriptions."
             label title: "App name", required: false
         }
         section(title: "<b>Help & Support</b>", sectionClass: "app-ui-links app-main-support") {
@@ -387,6 +390,9 @@ private int findSecs() { ((settings.findSecs ?: "10") as String).toInteger() }
 Map recoveryOpts() {
     [afterMin: ((settings.searchAfter ?: "5") as String).toInteger(), stopHours: ((settings.stopAfter ?: "24") as String).toInteger()]
 }
+
+// For the Printers: may error text be fetched from GitHub (opt-in, off by default).
+boolean errorLookupOn() { settings.errorLookup == true }
 
 // For the Printers: this one is lost, search and answer it with searchResult().
 void findLostPrinter(String dni) {
@@ -1060,7 +1066,7 @@ private List tipsTopics() {
         [id: "modes", label: "Monitor or control", title: "Monitor only or Monitor and control?", group: "Getting started", icon: "pi-sliders-h",
             body: "<p>Each printer has its own mode. Most people want <b>Monitor only</b>: Hubitat sees everything, and you keep printing and controlling from the Bambu apps as usual.</p>",
             checklist: [
-                [title: "Monitor only (default)", detail: "Print state, progress, time left, temperatures, AMS, door, errors in plain English, a dashboard tile, and the chamber light switch. Bambu Cloud, Bambu Handy and printing from anywhere keep working. Nothing to change on the printer."],
+                [title: "Monitor only (default)", detail: "Print state, progress, time left, temperatures, AMS, door, errors (in plain English with Error descriptions on), a dashboard tile, and the chamber light switch. Bambu Cloud, Bambu Handy and printing from anywhere keep working. Nothing to change on the printer."],
                 [title: "Monitor and control", detail: "Everything above, plus Pause, Resume, speed and optional Stop from Hubitat. Needs Developer Mode, which takes the printer off Bambu Cloud."],
                 [title: "Not sure?", detail: "Start with Monitor only. You can switch any time in the app; nothing else needs redoing."]
             ],
@@ -1151,12 +1157,29 @@ private List tipsTopics() {
                 [title: "Letters out of order?", detail: "Bambu letters units by how they're connected, and the printer's Arrange option can change that. If Hubitat shows A where the screen shows B, post it in the community thread."]
             ],
             warning: "Low filament warning at (printer device Preferences, 10% by default) sets when a slot shows in orange and appears in lowSlots."],
+        [id: "errortext", label: "Error descriptions", title: "Error descriptions and internet access", group: "How it works", icon: "pi-globe",
+            body: "<p>When something goes wrong, the printer only sends a code like <b>HMS_0300_0100_0001_0001</b>. " +
+                "<b>Error descriptions</b> (Quick Settings, off by default) turns those codes into plain English, like " +
+                "<i>The heatbed temperature is abnormal</i>, with a link to that code's Bambu Lab Wiki page.</p>" +
+                "<p>It's off by default so nothing leaves your hub unless you choose it. Your rules work the same either way: " +
+                "<b>errorCodes</b>, <b>errorCount</b> and <b>printState</b> don't depend on it.</p>",
+            checklist: [
+                [title: "Off (default)", detail: "Nothing is fetched. errorText shows the code, and the log links to Bambu's HMS search page, where you can look the code up yourself."],
+                [title: "On", detail: "The first time a code appears, the printer device reads one small file (one per printer module, a few KB) from this integration's HMS folder on GitHub, keeps the line for that code and drops the rest."],
+                [title: "What's sent", detail: "A plain request for that file, the same as opening it in a browser. No serial, access code, account or other details about you or your printers. Most days no request is made at all."],
+                [title: "Who sees it", detail: "GitHub, which sees your hub's public IP address as with any download. The developer doesn't see who downloads it. Nothing goes to Bambu."],
+                [title: "What's kept", detail: "Only the matching line, in the hub's memory: no database writes, at most 40 codes, cleared on reboot. Text for errors still showing is read again after a reboot."],
+                [title: "What comes back", detail: "Text only. The driver reads it as data and never runs it."],
+                [title: "Where the text comes from", detail: "The ha-bambulab project's English error list (MIT license), the same text Home Assistant users see. New codes are added to the HMS folder as ha-bambulab adds them, with no update needed on your hub."],
+                [title: "Hub blocked from the internet?", detail: "Leave it off. With it on, the lookup just fails quietly and you get the code, the same as off."]
+            ],
+            warning: "The only other time this integration goes online is Sign in with Bambu, if you choose it, to read your printers' access codes from your Bambu account. Monitoring and control always stay on your network."],
         [id: "rules", label: "Rules and dashboards", title: "Rules and dashboards", group: "Using it", icon: "pi-bolt",
             body: "<p>Some ideas:</p>",
             checklist: [
                 [title: "Planned pause", detail: "A pause added in the slicer (filament swap, magnets, inserts): pauseType becomes planned. pauseType is user when paused from an app or the screen, and problem for a runout or fault. stage says why, like Paused by G-code."],
                 [title: "Print finished", detail: "printState becomes Finished: notify, or turn off the enclosure fan."],
-                [title: "Print failed or error", detail: "printState becomes Failed, or errorCount above 0. errorText says what's wrong in plain English, and the card links each code to the Bambu Lab Wiki."],
+                [title: "Print failed or error", detail: "printState becomes Failed, or errorCount above 0. With Error descriptions on, errorText says what's wrong in plain English and the card links each code to the Bambu Lab Wiki."],
                 [title: "Door opened", detail: "door becomes open (H2D and printers with a door sensor). In Rule Machine it's under Custom Attribute. The printer's own \"front door is open\" notice isn't counted as an error, so errorCount rules don't fire when you check a print."],
                 [title: "What printed last", detail: "lastPrint keeps the last finished or failed file. currentPrint is the job printing now, or Not printing."],
                 [title: "AMS slot empty", detail: "On the AMS device, emptySlots changes from none: a spool was pulled or ran out. It lists the slots, like 2, 4."],
@@ -1174,7 +1197,8 @@ private List tipsTopics() {
                 [title: "Reconnecting or Offline", detail: "Check the printer is on and on the same network, and nothing blocks port 8883. It retries and searches for the printer on its own (see Finding printers)."],
                 [title: "Command refused", detail: "In Monitor only that's on purpose. In Monitor and control, turn on Developer Mode on the printer. The light works either way."],
                 [title: "Light came back on", detail: "The printer turns its light on when a print finishes. That's the printer, not Hubitat."],
-                [title: "Error text", detail: "Looked up from this integration's GitHub folder the first time a code appears (not from Bambu). Plain-English text comes from the ha-bambulab project (MIT license)."],
+                [title: "Errors show only a code", detail: "Error descriptions is off (the default). Turn it on in Quick Settings for plain-English text, or look the code up on the Bambu Lab Wiki (see Error descriptions)."],
+                [title: "Error with no description, even with it on", detail: "Bambu added a code the table doesn't have yet. Post the code in the community thread so it can be added."],
                 [title: "Other models", detail: "Tested on the H2D. H2S, X1, P1 and A1 should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."]
             ]],
         [id: "logging", label: "Logging", title: "Log levels", group: "Troubleshooting", icon: "pi-list",

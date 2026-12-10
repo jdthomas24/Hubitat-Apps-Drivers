@@ -6,7 +6,7 @@
 
 | Device | What it does |
 |---|---|
-| **Printer** (one per printer) | Print state and stage, progress, elapsed time, time left and ETA, layers, current and last print, heater status (Heating to target, At temp, Cooling, Off) and temperatures for the nozzle, bed and chamber (right and left nozzles on the H2D), speed, chamber light, door, active filament and external spools, errors in plain English with a Wiki link, firmware and firmware updates, dashboard tile |
+| **Printer** (one per printer) | Print state and stage, progress, elapsed time, time left and ETA, layers, current and last print, heater status (Heating to target, At temp, Cooling, Off) and temperatures for the nozzle, bed and chamber (right and left nozzles on the H2D), speed, chamber light, door, active filament and external spools, error codes (in plain English with a Wiki link when **Error descriptions** is on), firmware and firmware updates, dashboard tile |
 | **Chamber light** | A switch for the printer's chamber light (both modes; on the H2D it switches both chamber lights) |
 | **AMS** (one per unit) | Humidity, temperature, and filament type, color and amount for each tray (one tray on an AMS HT), plus empty and low slots |
 
@@ -96,7 +96,7 @@ These are on each printer device's **Preferences** tab.
 - **wifiSignal (dBm)** is a number, updated when it moves 5 dBm or more.
 - **pauseType** is planned (a pause added in the slicer), user (paused from an app or the screen), problem (runout or fault) or none. "pauseType becomes planned" is a clean trigger for a filament swap or inserts. The printer card shows the reason while paused.
 - **stage** shows what the printer is doing right now (Heating hotend, Changing filament, Paused: filament runout and so on).
-- **errorCodes** lists HMS codes in Bambu's format (HMS_0700_8000_0002_0001) and **errorText** says what they mean. The log and the app's printer card link each code to its Bambu Lab Wiki page.
+- **errorCodes** lists HMS codes in Bambu's format (HMS_0700_8000_0002_0001) and **errorText** says what they mean when **Error descriptions** is on (otherwise it shows the code). With it on, the log and the app's printer card link each code to its Bambu Lab Wiki page.
 - **door** is open or closed (H2D tested). In Rule Machine, use **Custom Attribute**. The printer's own "front door is open" notice isn't counted in errorCodes or errorCount, so opening the door to check a print doesn't trigger error rules.
 - **currentPrint** is the job printing now (its name in Bambu Studio), or Not printing. **lastPrint** keeps the last finished or failed file.
 - **ETA** is when the print should finish, to the nearest 5 minutes (with the weekday if it's not today), or -- when not printing.
@@ -105,7 +105,26 @@ These are on each printer device's **Preferences** tab.
 - **AMS names** follow the printer: **AMS A**, **AMS B** and so on, and **AMS HT A** for an AMS HT. On the card, each slot shows a circled slot number, so AMS A ③ is A3 on the printer screen (the HT has one slot, so no number). **activeTray** uses the same names: AMS A2, AMS HT A or external spool.
 - **AMS devices:** **tray1** to **tray4** show the filament and amount left (`PLA (Basic), 85%`) or `empty`. An AMS HT has **tray1** only. **emptySlots** lists empty slots (`2, 4`) or `none`, which covers a pulled spool and a runout (it also uses the AMS's filament sensors). **lowSlots** lists slots at or below **Low filament warning at**. One rule per AMS covers every slot. The amount left needs a Bambu RFID tag on the spool and **Update Remaining Capacity** turned on in the AMS settings. When the AMS has no estimate, no amount is shown and the slot isn't counted as empty or low. A Bambu spool that's nearly out shows 0% and counts as low. Third-party spools show their color only, unless they carry a tag from an empty Bambu spool. To get an estimate for a Bambu spool, unload the slot and tap Re-read on the printer screen. The app's Tips page has more under **AMS and filament**.
 
-**Error text** comes from a small table in this folder's **HMS** directory, fetched from GitHub the first time a code shows up (nothing goes to Bambu); only the matching line is kept, in memory. After a reboot the text for errors still showing is fetched again. The English text and Wiki links come from the [ha-bambulab](https://github.com/greghesp/ha-bambulab) project (MIT license).
+## Error descriptions and internet access
+
+The printer reports errors as codes, like **HMS_0300_0100_0001_0001**. **Error descriptions** (app, Quick Settings) turns them into plain English with a link to the Bambu Lab Wiki. **It's off by default**, so nothing leaves your hub unless you turn it on. Rules work the same either way: errorCodes, errorCount and printState don't depend on it.
+
+| | Off (default) | On |
+|---|---|---|
+| errorText | The code | Plain English |
+| Wiki link | Bambu's HMS search page | That code's page |
+| Requests from your hub | None | One small file the first time a code appears |
+
+**With it on:**
+- The printer device reads one small file (one per printer module, a few KB) from this folder's **HMS** directory on GitHub, keeps the line for that code and drops the rest. Most days no request is made at all.
+- The request carries nothing about you or your printers: no serial, access code or account. It's the same as opening the file in a browser. GitHub sees your hub's public IP address, as with any download; the developer doesn't see who downloads it. Nothing goes to Bambu.
+- Only the matching line is kept, in memory (no database writes, at most 40 codes, cleared on reboot). Text for errors still showing is read again after a reboot.
+- What comes back is text only, read as data and never run.
+- New codes are added to the HMS folder as they appear, with no update needed on your hub. If an error shows no description with it on, post the code in the forum thread.
+
+**Everything this integration does online:** Error descriptions (GitHub, only if you turn it on) and Sign in with Bambu (your Bambu account, only if you choose it, to read access codes). Monitoring and control always stay on your network.
+
+The English text and Wiki links come from the [ha-bambulab](https://github.com/greghesp/ha-bambulab) project (MIT license).
 
 ## Diagnostics
 
