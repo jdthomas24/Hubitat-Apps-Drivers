@@ -1,6 +1,6 @@
 # Bambu Lab Integration for Hubitat
 
-> **Status: v0.2.22 beta, tested on two H2Ds. X1, P1 and A1 should work but are untested.** Local monitoring of Bambu Lab 3D printers, with optional control. No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
+> **Status: v1.0.0.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT); H2S, X1, P1 and A1 should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
 
 ## What you get
 
@@ -16,12 +16,22 @@ You choose which light and AMS devices Hubitat creates on the app's **Equipment*
 
 - A Bambu Lab printer on the same network as the hub (X1, P1, A1 and H2 series)
 - The printer's LAN access code, or your Bambu account to fill it in (Find printers fills in the IP and serial)
-- Hubitat 2.2.5 or later
+- Hubitat 2.3.0 or later
 - Monitor only needs nothing else. Monitor and control needs Developer Mode (see **Modes**).
+
+## Supported models
+
+| Model | Status |
+|---|---|
+| H2D (with AMS and AMS HT) | Tested |
+| H2S, X1 series | Should work, not tested yet |
+| P1 and A1 series | Should work, not tested yet (status every 5 minutes, see **Printer preferences**) |
+
+If you have a model that isn't marked tested, tap **Diagnostics** on the printer device and post the report in the forum thread, even if everything works. Confirmed models are added here.
 
 ## Install
 
-**Hubitat Package Manager:** Install → From a URL, and paste:
+**Hubitat Package Manager:** Install → Search by Keywords → **Bambu Lab Integration**. Or Install → From a URL, and paste:
 `https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Bambu%20Lab%20Integration/packagemanifest.json`
 
 **By hand:** add the two drivers in **Drivers Code** (Printer, AMS) and the app in **Apps Code**, from this folder.

@@ -1,3 +1,27 @@
+**Release: Bambu Lab Integration v1.0.0**
+The first full release. Out of beta after weeks of daily printing on two H2Ds.
+
+**Problem:**
+- The integration was still labeled beta, so it wasn't listed in HPM's keyword search and the README pointed people to a manifest URL.
+- Tips & Troubleshooting had no topic on which printers are supported or how logging works.
+- The Sign in with Bambu tip still said to tap Done after Add, from before the Save printer button.
+
+**The Fix:**
+- Version 1.0.0 on the app and both drivers. Listed in HPM: search by keywords for **Bambu Lab Integration**.
+- New Tips topic **Supported models**: tested on the H2D with an AMS and an AMS HT. H2S, X1, P1 and A1 should work but aren't tested yet.
+- New Tips topic **Logging**: what Errors Only, Normal and Full show, and that Full turns itself off after 30 minutes.
+- Sign in with Bambu tip now says Add, then Save printer.
+- README: Supported models table, HPM search, and Hubitat 2.3.0 or later to match the manifest.
+
+**Testers wanted:**
+If you have an H2S, X1, P1 or A1, tap **Diagnostics** on the printer device and post the report in the forum thread, even if everything works. Confirmed models get added to the list.
+
+**Action needed:**
+- Beta users: update through HPM. No Done needed. GitHub can take several minutes to serve new files, so check that all three files show 1.0.0 after updating.
+- New users: HPM, Install, Search by Keywords, **Bambu Lab Integration**.
+
+---
+
 **Release: Bambu Lab Integration v0.2.22 (beta)**
 Cleaner main page, and a Save printer button for new printers.
 

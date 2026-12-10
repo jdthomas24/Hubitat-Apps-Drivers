@@ -42,7 +42,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Bambu Lab Integration"
-@Field static final String APP_VERSION   = "0.2.22"
+@Field static final String APP_VERSION   = "1.0.0"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -1093,13 +1093,21 @@ private List tipsTopics() {
             warning: "Tip: reserving the printer's IP in your router keeps the address from changing."],
         [id: "cloud", label: "Sign in with Bambu", title: "Access codes from your Bambu account", group: "Getting started", icon: "pi-cloud",
             body: "<p>Optional. Set <b>Access codes</b> to <b>Sign in with Bambu</b>, open <b>Bambu account</b> and sign in. Bambu emails a code the first time.</p>" +
-                "<p>After that, <b>Find printers</b> fills in each printer's access code too, so <b>Add</b> then <b>Done</b> is all it takes.</p>",
+                "<p>After that, <b>Find printers</b> fills in each printer's access code too, so <b>Add</b> then <b>Save printer</b> is all it takes.</p>",
             checklist: [
                 [title: "What it's used for", detail: "Only to read your printers' access codes. Monitoring stays on your own network, and Monitor only or control works the same."],
                 [title: "Your password", detail: "Never saved. Only Bambu's sign-in token is kept, and Sign out removes it."],
                 [title: "Code changed on the printer", detail: "If a printer rejects its code, the app gets the current one from Bambu and reconnects on its own."],
                 [title: "Signed up with Google or Apple", detail: "Set a Bambu password first: in Bambu Handy, tap the person icon, then Account Security, Change Password."],
                 [title: "Sign-in expired", detail: "Bambu's sign-in runs out after a while. Codes already filled in keep working; sign in again to fill in new ones or refresh a changed one."]
+            ]],
+        [id: "models", label: "Supported models", title: "Supported printers", group: "Getting started", icon: "pi-check-circle",
+            body: "<p>Any Bambu Lab printer that takes a LAN access code should work: the X1, P1, A1 and H2 series.</p>",
+            checklist: [
+                [title: "Tested", detail: "H2D, with an AMS and an AMS HT, using Bambu RFID spools and third-party spools."],
+                [title: "Should work, not tested yet", detail: "H2S, X1, P1 and A1 series. P1 and A1 get a full status at most every 5 minutes, automatically from the model (see Status updates)."],
+                [title: "Help confirm yours", detail: "If your model isn't on the tested list, tap Diagnostics on the printer device and post the report in the community thread, even if everything works. Confirmed models are added to this list."],
+                [title: "Something looks wrong", detail: "Set Log level to Full, let it run through a check or a print, then tap Diagnostics and post both in the community thread."]
             ]],
         [id: "updates", label: "Status updates", title: "How status stays up to date", group: "How it works", icon: "pi-refresh",
             body: "<p>X1 and H2 printers send an 8 KB status every second while printing. Over a long print that adds up, so the integration stays connected but only listens for one status per check:</p>",
@@ -1167,8 +1175,16 @@ private List tipsTopics() {
                 [title: "Command refused", detail: "In Monitor only that's on purpose. In Monitor and control, turn on Developer Mode on the printer. The light works either way."],
                 [title: "Light came back on", detail: "The printer turns its light on when a print finishes. That's the printer, not Hubitat."],
                 [title: "Error text", detail: "Looked up from this integration's GitHub folder the first time a code appears (not from Bambu). Plain-English text comes from the ha-bambulab project (MIT license)."],
-                [title: "Other models", detail: "Tested on the H2D. X1, P1 and A1 should work but haven't been tested yet. If something looks off, tap Diagnostics on the printer device and post the report in the community thread."]
+                [title: "Other models", detail: "Tested on the H2D. H2S, X1, P1 and A1 should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."]
             ]],
+        [id: "logging", label: "Logging", title: "Log levels", group: "Troubleshooting", icon: "pi-list",
+            body: "<p>One <b>Log level</b> in the app covers the app, every printer, light and AMS device. All of it shows under the app in <b>Logs</b>, labeled by device.</p>",
+            checklist: [
+                [title: "Errors Only (default)", detail: "Problems only, like a rejected access code, a printer staying offline, or printer errors."],
+                [title: "Normal", detail: "Adds connections, print state changes, commands and filament changes."],
+                [title: "Full", detail: "Everything, including every report from the printer. Turns itself back to Errors Only after 30 minutes."]
+            ],
+            warning: "Diagnostics writes its report whatever the log level, so you don't need Full logging for it."],
         [id: "diag", label: "Diagnostics", title: "Sending a diagnostics report", group: "Troubleshooting", icon: "pi-file",
             body: "<p>Tap <b>Diagnostics</b> on the printer device. About 10 seconds later one block appears in the logs from <b>DIAGNOSTICS</b> to <b>END</b>, " +
                 "whatever the log level. Copy all of it into your forum post.</p>" +
