@@ -1,6 +1,6 @@
 # Bambu Lab Integration for Hubitat
 
-> **Status: v1.0.1.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT); H2S, X1, P1 and A1 should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
+> **Status: v1.0.2.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT); H2S, X1, P1 and A1 should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
 
 ## What you get
 

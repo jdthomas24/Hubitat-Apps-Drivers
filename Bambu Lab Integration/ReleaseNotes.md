@@ -1,4 +1,5 @@
-**Release: Bambu Lab Integration v1.0.1**
+**Release: Bambu Lab Integration v1.0.2**
+Includes 1.0.1, which wasn't released on its own.
 Fixes P1 and A1 printers stuck on Reconnecting, and makes the app clearer and easier to use.
 
 **Problem:**
@@ -11,7 +12,7 @@ Fixes P1 and A1 printers stuck on Reconnecting, and makes the app clearer and ea
 
 **The Fix:**
 - The integration only ever listens on the printer's own topic. With no serial, the printer shows **Serial needed** instead of a reconnect loop.
-- The serial number is now required. Find printers fills it in, **Sign in with Bambu** fills it in by matching the access code, and **Edit Printer** lets you pick it from your Bambu account. Printers that already learned their serial keep working and have it saved in the app.
+- The serial number is now required. Find printers fills it in, **Sign in with Bambu** fills it in by matching the access code, and **Edit Printer** lets you pick it from your Bambu account. Printers that already learned their serial keep working, and the app saves it as soon as you open the main page or Edit Printer.
 - Each connection uses a fresh client ID, so a half-closed old connection can't knock out the new one.
 - **Remove Printer** moved to the bottom of the Edit Printer page, in red, still with tap twice to confirm.
 - Serials on screen are shortened to the first and last four characters.

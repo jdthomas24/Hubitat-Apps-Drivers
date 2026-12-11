@@ -1,9 +1,9 @@
 {
     "packageName": "Bambu Lab Integration",
-    "releaseNotes": "v1.0.1: Fixes P1 and A1 printers stuck on Reconnecting (the integration now only listens on the printer's own topic, so the serial number is required). Find printers, Sign in with Bambu and Edit Printer fill in the serial; working printers keep working. Remove Printer moved to the Edit Printer page, serials on screen are shortened, search timers moved to Quick Settings, Finding printers, and Tips are reorganized with a new Connection status topic. A printer showing Serial needed: enter its serial on Edit Printer and tap Done. Full history in ReleaseNotes.md.",
+    "releaseNotes": "v1.0.2 (includes 1.0.1): Fixes P1 and A1 printers stuck on Reconnecting (the integration now only listens on the printer's own topic, so the serial number is required). Find printers, Sign in with Bambu and Edit Printer fill in the serial; working printers keep working. Remove Printer moved to the Edit Printer page, serials on screen are shortened, search timers moved to Quick Settings, Finding printers, and Tips are reorganized with a new Connection status topic. A printer showing Serial needed: enter its serial on Edit Printer and tap Done. Full history in ReleaseNotes.md.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Bambu%20Lab%20Integration",
     "author": "jdthomas24",
-    "version": "1.0.1",
+    "version": "1.0.2",
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-11",
     "category": "Integrations",

@@ -14,7 +14,7 @@
      -One log level for everything; children log through childLog(). Full turns off after 30 minutes.
      -Error descriptions (1.0.0): opt-in errorLookup, off by default; printers ask errorLookupOn() before any GitHub fetch.
      -Serial required (1.0.1): Printers subscribe to their own topic only. Find and Add fill it; Sign in with Bambu fills it
-      by matching access codes; initialize() copies a serial a Printer already learned into its setting.
+      by matching access codes; backfillSerials() (main page, Edit Printer, initialize) copies a serial a Printer learned.
      -UI per HubitatAppUiTemplate (Reolink, gopher.ny). legacyLightThemeCss() covers pre-2.5.3 firmware.
      -Find printers (0.2.20): M-SEARCH for urn:bambulab-com:device:3dprinter:1 over UDP to 1990 (multicast and
       broadcast) and 1900, plus the hub's SSDP discovery. Replies carry the IP (Location) and serial (USN).
@@ -45,7 +45,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Bambu Lab Integration"
-@Field static final String APP_VERSION   = "1.0.1"
+@Field static final String APP_VERSION   = "1.0.2"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -108,6 +108,7 @@ def mainPage() {
         if (changed) initialize()
     }
     armLogRevert()
+    backfillSerials()
     if (state.pushedLogLevel != currentLogLevel()) pushLogLevel()
     Map banner = bannerState()
     dynamicPage(name: "mainPage", title: "", install: true, uninstall: true) {
@@ -184,6 +185,7 @@ private void newPrinterCard(int i) {
 
 // Edit an existing printer on its own page. Back on the main page, initialize() applies it.
 def printerPage(params = null) {
+    backfillSerials()   // before editBefore, so saving a learned serial doesn't count as an edit
     if (params?.slot) {
         state.remove("removedName")
         state.remove("confirmRemove")
