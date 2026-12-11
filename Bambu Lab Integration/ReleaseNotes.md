@@ -24,7 +24,6 @@ Fixes P1 and A1 printers stuck on Reconnecting, and makes the app clearer and ea
 - Update through HPM. Printers that are working now keep working, no Done needed.
 - A printer showing **Serial needed**: tap **Edit Printer**, enter the serial (printer screen: Settings, Device) or pick it from your Bambu account, then tap **Done**.
 
-Thanks to [@USERNAME] for the P1S report and Diagnostics that tracked this down.
 
 ---
 
