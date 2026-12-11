@@ -4,7 +4,7 @@
 
     Notes:
      -Local only. Each printer is a slot (state.slots, numbers never reused) with name, IP, LAN access code,
-      optional serial and mode. Done creates one Printer per slot (DNI bambu-pN). Existing printers show as cards;
+      serial (required, 1.0.1) and mode. Done creates one Printer per slot (DNI bambu-pN). Existing printers show as cards;
       Edit Printer opens printerPage, and back on the main page any change is applied. New slots edit inline.
      -Access codes stay in this app's settings, never logged or stored on a device; getAccessCode() hands one
       over at connect time. Plain text input on purpose: password fields make browsers autofill the next field.
@@ -13,6 +13,8 @@
      -Equipment page as IntelliCenter, one section per printer; state.pushedExcluded is per printer.
      -One log level for everything; children log through childLog(). Full turns off after 30 minutes.
      -Error descriptions (1.0.0): opt-in errorLookup, off by default; printers ask errorLookupOn() before any GitHub fetch.
+     -Serial required (1.0.1): Printers subscribe to their own topic only. Find and Add fill it; Sign in with Bambu fills it
+      by matching access codes; initialize() copies a serial a Printer already learned into its setting.
      -UI per HubitatAppUiTemplate (Reolink, gopher.ny). legacyLightThemeCss() covers pre-2.5.3 firmware.
      -Find printers (0.2.20): M-SEARCH for urn:bambulab-com:device:3dprinter:1 over UDP to 1990 (multicast and
       broadcast) and 1900, plus the hub's SSDP discovery. Replies carry the IP (Location) and serial (USN).
@@ -43,7 +45,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Bambu Lab Integration"
-@Field static final String APP_VERSION   = "1.0.0"
+@Field static final String APP_VERSION   = "1.0.1"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -69,6 +71,7 @@ preferences {
     page(name: "equipmentPage")
     page(name: "tipsPage")
     page(name: "cloudPage")
+    page(name: "findingPage")
 }
 
 private String printerDni(int slot) { "bambu-p${slot}" }
@@ -78,8 +81,10 @@ private List slots() {
     return (state.slots as List).collect { it as int }
 }
 private boolean validSerial(String s) { s ==~ /[A-Z0-9]{8,20}/ }
+// Shown on screen: first 4 and last 4, so screenshots don't carry the full serial.
+private String maskSerial(String s) { !s ? "" : s.length() <= 8 ? s : s.substring(0, 4) + "&hellip;" + s.substring(s.length() - 4) }
 
-// Slots with an IP and access code: DNI -> [slot, name, ip, serial (optional), control]
+// Slots with an IP and access code: DNI -> [slot, name, ip, serial (null if missing or invalid), control]
 private Map configuredPrinters() {
     Map out = [:]
     slots().each { i ->
@@ -134,14 +139,10 @@ def mainPage() {
                 style: "margin-left: 0.5em; margin-right: 0.5em; margin-top: 0; padding-right:0;"
             paragraph rawHtml: true, loggingDetailsPopupHtml()
             accessCodesBlock()
-            input "findSecs", "enum", title: "Find printers searches for", options: ["5": "5 seconds", "10": "10 seconds", "20": "20 seconds", "30": "30 seconds"],
-                defaultValue: "10", width: 12
-            input "searchAfter", "enum", title: "Search for a lost printer after", options: ["2": "2 minutes", "5": "5 minutes", "10": "10 minutes", "15": "15 minutes"],
-                defaultValue: "5", width: 12
-            input "stopAfter", "enum", title: "Stop searching after", options: ["6": "6 hours", "24": "24 hours", "72": "3 days", "0": "Never"],
-                defaultValue: "24", width: 12
             input "errorLookup", "bool", title: "Error descriptions (looks up error text online)", defaultValue: false, width: 12,
                 description: "Off: printer errors show as codes only and nothing leaves your hub. On: the first time a code appears, its plain-English text and Wiki link are read from this integration's GitHub folder. See Tips, Error descriptions."
+            href name: "toFinding", title: "<i class='pi pi-search mr-2' aria-hidden='true'></i>Finding printers", description: findingSummary(),
+                page: "findingPage", width: 12, style: "margin:4px 8px 8px;"
             label title: "App name", required: false
         }
         section(title: "<b>Help & Support</b>", sectionClass: "app-ui-links app-main-support") {
@@ -157,9 +158,8 @@ def mainPage() {
 private void printerCard(int i) {
     def dev = getChildDevice(printerDni(i))
     paragraph rawHtml: true, printerCardHtml(i, dev)
-    href name: "editP_${i}", title: "Edit Printer", description: "", page: "printerPage", params: [slot: i], width: 3
+    href name: "editP_${i}", title: "Edit Printer", description: "", page: "printerPage", params: [slot: i], width: 4
     input "refreshP_${i}", "button", title: "Refresh", width: 3, inputClass: "app-ui-button"
-    input "remove_${i}", "button", title: state.confirmRemove == i ? "Tap again to remove" : "Remove Printer", width: 3, inputClass: "app-ui-button"
     if ((dev.currentValue("connectionStatus") ?: "").toString().startsWith("Offline")) {
         input "searchP_${i}", "button", title: "Search now", width: 3, inputClass: "app-ui-button"
     }
@@ -176,7 +176,7 @@ private void newPrinterCard(int i) {
         paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;'>The access code is on the printer under <b>Settings, Network</b> " +
             "(<b>WLAN</b> on some models)${cloudOn() ? '' : ', or set Access codes to Sign in with Bambu to fill it in'}.</div>"
     }
-    if (state.saveError == i) paragraph rawHtml: true, warningMessageHtml("Enter the IP address and access code, then tap <b>Save printer</b>.")
+    if (state.saveError == i) paragraph rawHtml: true, warningMessageHtml("Enter the IP address, access code and serial number, then tap <b>Save printer</b>.")
     input "saveP_${i}", "button", title: "Save printer", width: 4, inputClass: "app-ui-button app-ui-button-primary"
     input "cancelP_${i}", "button", title: "Cancel", width: 3, inputClass: "app-ui-button"
     paragraph rawHtml: true, "<div class='bb-card-end'></div>"
@@ -185,6 +185,8 @@ private void newPrinterCard(int i) {
 // Edit an existing printer on its own page. Back on the main page, initialize() applies it.
 def printerPage(params = null) {
     if (params?.slot) {
+        state.remove("removedName")
+        state.remove("confirmRemove")
         state.editSlot = params.slot as int
         state.editBefore = groovy.json.JsonOutput.toJson(configuredPrinters())
     }
@@ -194,11 +196,19 @@ def printerPage(params = null) {
     dynamicPage(name: "printerPage", title: "Edit Printer", install: false, uninstall: false) {
         section(sectionClass: "app-ui-links app-main-content") {
             paragraph rawHtml: true, "<style>${appPageSpacingCss()}</style>"
-            if (!dev) { paragraph "That printer isn't set up. Go back and use Find printers or Add by hand."; return }
-            paragraph rawHtml: true, "<div class='font-semibold'>${esc(dev.displayName)} <span class='text-color-secondary' style='font-weight:400;font-size:14px;'>" +
-                "${esc(dev.currentValue('connectionStatus') ?: '')}</span></div>"
+            if (!dev) { paragraph state.removedName ? "${esc(state.removedName)} was removed. Tap Done to go back." : "That printer isn't set up. Go back and use Find printers or Add by hand."; return }
+            String conn = dev.currentValue("connectionStatus") ?: "Connecting"
+            String tone = conn == "Connected" ? "hub-text-success" : reconnecting(dev) ? "text-color-secondary" : "hub-text-warning"
+            paragraph rawHtml: true, "<div class='font-semibold'>${esc(dev.displayName)}</div>" +
+                "<div class='${tone}' style='font-size:14px;margin-top:2px'>${esc(statusText(conn))}</div>"
             printerFields(i)
             paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;margin-top:8px'>Tap <b>Done</b> to save. The printer reconnects with the new settings.</div>"
+        }
+        section(sectionClass: "app-ui-links app-main-content") {
+            if (!dev) return
+            input "remove_${i}", "button", title: state.confirmRemove == i ? "Tap again to remove ${dev.displayName}" : "Remove Printer", width: 6,
+                inputClass: "app-ui-button app-ui-button-danger"
+            paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;'>Removes this printer, its AMS and light devices from Hubitat. Nothing changes on the printer.</div>"
         }
     }
 }
@@ -209,10 +219,24 @@ private void printerFields(int i, boolean live = false) {
     input "p${i}_name", "text", title: "Name", required: false, width: 6, submitOnChange: live
     input "p${i}_ip", "text", title: "IP address", description: "e.g. 192.168.1.60", required: false, width: 6, submitOnChange: live
     input "p${i}_code", "text", title: "LAN access code", description: "8 characters, shown on the printer", required: false, width: 6, submitOnChange: live
-    input "p${i}_serial", "text", title: "Serial number (optional)", description: "Found automatically", required: false, width: 6, submitOnChange: live
+    if (settings["p${i}_pick"]) {   // picked from the Bambu account: fill serial (and code if empty)
+        String pk = settings["p${i}_pick"].toString()
+        app.updateSetting("p${i}_serial", [value: pk, type: "text"])
+        if (!settings["p${i}_code"] && cloudCode(pk)) app.updateSetting("p${i}_code", [value: cloudCode(pk), type: "text"])
+        app.removeSetting("p${i}_pick")
+        s = pk
+    }
+    input "p${i}_serial", "text", title: "Serial number", description: "Printer screen: Settings, Device", required: false, width: 6, submitOnChange: live
     if (s && !validSerial(s)) {
         paragraph rawHtml: true, warningMessageHtml("That doesn't look like a serial number (letters and numbers only). " +
-            "If your browser filled in your email here, clear it. The serial is found automatically, so you can leave it blank.")
+            "If your browser filled in your email here, clear it and enter the serial from the printer.")
+    }
+    if (!s || !validSerial(s)) {
+        Map opts = cloudOn() && state.cloudToken ? cloudPrinters().findAll { k, v -> !slotForSerial(k as String) }.collectEntries { k, v ->
+            [(k): "${v.name ?: 'Printer'}${v.model ? ' (' + v.model + ')' : ''}"] } : [:]
+        if (opts) input "p${i}_pick", "enum", title: "Or pick it from your Bambu account", options: opts, required: false, submitOnChange: true, width: 12
+        else paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;'>Needed to connect. It's on the printer under <b>Settings, Device</b>, " +
+            "or in Bambu Handy under the printer's device info. <b>Find printers</b> fills it in for you.</div>"
     }
     input "p${i}_mode", "enum", title: "Mode", options: MODES, defaultValue: "monitor", submitOnChange: true, width: 12
     boolean ctl = settings["p${i}_mode"] == "control"
@@ -228,7 +252,7 @@ private void printerFields(int i, boolean live = false) {
             "The chamber light works from Hubitat; pause, stop and speed stay in the Bambu apps.</div>"
     }
     href name: "help_${i}", title: ctl ? "What changes with control" : "Monitor only or control?", description: "",
-        page: "tipsPage", params: [topic: ctl ? "control" : "modes"], width: live ? 12 : 8, style: "margin:8px 0;"
+        page: "tipsPage", params: [topic: "modes"], width: live ? 12 : 8, style: "margin:8px 0;"
 }
 
 // Summary card, Sofabaton style: name, serial and IP; status line; mode, AMS and light chips.
@@ -243,7 +267,7 @@ private String printerCardHtml(int i, dev) {
     if (busy) line = conn == "Searching" ? "Searching the network for this printer&hellip;" : conn == "Connecting" ? "Connecting&hellip;" : "Reconnecting&hellip;"
     else if (conn == "Offline") line = "Offline &middot; not found on the network, still checking"
     else if (conn == "Offline, search stopped") line = "Offline &middot; search stopped. Tap Search now to look again"
-    else if (!ok) line = conn == "Waiting for printer" ? "Connected, waiting for the printer's first status" : conn
+    else if (!ok) line = statusText(conn)
     else if (ps in ["Printing", "Paused", "Preparing"]) {
         def pct = dev.currentValue("progress"), left = dev.currentValue("timeRemaining (min)")
         String stg = dev.currentValue("stage")
@@ -259,7 +283,7 @@ private String printerCardHtml(int i, dev) {
         "<i class='fa-solid fa-cube hub-text-link' aria-hidden='true' style='margin-right:6px'></i>")
     c << "<a href='/device/edit/${dev.id}' target='_blank' class='bb-link' style='font-weight:600'>${esc(dev.displayName)}" +
         "<i class='fa-regular fa-external-link' style='margin-left:5px;font-size:0.8em'></i></a> "
-    c << "<span class='text-color-secondary' style='font-size:0.8em'>${serial ? esc(serial) + ' &middot; ' : ''}${esc(settings["p${i}_ip"] ?: '')}</span></div>"
+    c << "<span class='text-color-secondary' style='font-size:0.8em'>${serial ? maskSerial(esc(serial)) + ' &middot; ' : ''}${esc(settings["p${i}_ip"] ?: '')}</span></div>"
     String tone = ok ? "hub-text-success" : busy ? "text-color-secondary" : "hub-text-warning"
     c << "<div class='${tone}' style='margin-top:6px;font-size:0.85em'>${esc(line).replace('&amp;middot;', '&middot;').replace('&amp;hellip;', '&hellip;')}</div>"
     if (errs > 0) {
@@ -363,6 +387,7 @@ def appButtonHandler(String btn) {
     def dev = getChildDevice(printerDni(i))
     if (dev) {
         String label = dev.displayName
+        state.removedName = label
         try { dev.removeAllChildren(); deleteChildDevice(dev.deviceNetworkId); logInfo "removed ${label}" }
         catch (e) { logErr "could not remove ${label}: ${e.message}" }
     }
@@ -610,7 +635,7 @@ private void findResults() {
             (settings["p${slot}_code"] || (cloudOn() && cloudCode(sn as String)) ? "Its access code is filled in from Bambu. Tap Save printer." : "Enter its access code and tap Save printer.") + "</span>"
         String chip = f.model ? "<span style='background:#00ae42;color:#fff;border-radius:8px;padding:2px 9px;font-size:0.9em;font-weight:bold;margin-right:6px'>${esc(f.model)}</span>" : ""
         paragraph rawHtml: true, "<div style='padding:6px 0'>${chip}<span style='font-weight:600'>${esc(f.name ?: 'Bambu printer')}</span> " +
-            "<span class='text-color-secondary' style='font-size:0.8em'>${esc(sn)} &middot; ${esc(f.ip)}</span>${tag}</div>", width: slot ? 12 : 9
+            "<span class='text-color-secondary' style='font-size:0.8em'>${maskSerial(esc(sn as String))} &middot; ${esc(f.ip)}</span>${tag}</div>", width: slot ? 12 : 9
         if (!slot) input "addFound_${sn}", "button", title: "Add", width: 3, inputClass: "app-ui-button"
     }
     if (cloudOn() && state.cloudToken) {
@@ -648,6 +673,29 @@ private void accessCodesBlock() {
         desc = "Not signed in yet. Tap to sign in."
     }
     href name: "toCloud", title: "<i class='fa-solid fa-cloud mr-2' aria-hidden='true'></i>Bambu account", description: desc, page: "cloudPage", width: 12, style: "margin:4px 8px 8px;"
+}
+
+private String findingSummary() {
+    Map o = recoveryOpts()
+    "Searches ${findSecs()} s, looks for a lost printer after ${o.afterMin} min, " + (o.stopHours ? "stops after ${o.stopHours < 48 ? o.stopHours + ' hours' : (o.stopHours / 24) + ' days'}" : "never stops")
+}
+
+// The search timers. The defaults suit most networks.
+def findingPage() {
+    dynamicPage(name: "findingPage", title: "Finding printers", install: false, uninstall: false) {
+        section(sectionClass: "app-ui-links app-main-content") {
+            paragraph rawHtml: true, "<style>${appPageSpacingCss()}</style>" +
+                "<div class='text-color-secondary' style='font-size:14px;'>The defaults suit most networks. When a printer drops off, the integration " +
+                "waits, then searches your network for it by its serial and reconnects at its new address.</div>"
+            input "findSecs", "enum", title: "Find printers searches for", options: ["5": "5 seconds", "10": "10 seconds", "20": "20 seconds", "30": "30 seconds"],
+                defaultValue: "10", width: 12, description: "Longer helps on busy or mesh networks"
+            input "searchAfter", "enum", title: "Search for a lost printer after", options: ["2": "2 minutes", "5": "5 minutes", "10": "10 minutes", "15": "15 minutes"],
+                defaultValue: "5", width: 12, description: "A short dropout or printer restart doesn't need a search"
+            input "stopAfter", "enum", title: "Stop searching after", options: ["6": "6 hours", "24": "24 hours", "72": "3 days", "0": "Never"],
+                defaultValue: "24", width: 12, description: "Searches get further apart over time. Search now on the printer's card starts over."
+            href name: "findHelp2", title: "How finding printers works", description: "", page: "tipsPage", params: [topic: "find"], width: 12, style: "margin:8px 0;"
+        }
+    }
 }
 
 def cloudPage() {
@@ -791,17 +839,27 @@ private boolean cloudFetch(boolean fill) {
     state.cloudPrinters = out
     state.cloudFetchedAt = now()
     int filled = fill ? cloudFillCodes() : 0
-    cloudMsg("${countText(out.size(), 'printer')} on your Bambu account${filled ? ', access code filled in for ' + countText(filled, 'printer') : ''}.", true)
+    cloudMsg("${countText(out.size(), 'printer')} on your Bambu account${filled ? ', details filled in for ' + countText(filled, 'printer') : ''}.", true)
     return true
 }
 
-// Printers in the app with a known serial and no access code get the account's code.
+// Printers in the app with a known serial and no access code get the account's code. Printers with a code and no
+// serial get the serial of the one account printer with that code.
 private int cloudFillCodes() {
     int n = 0
     slots().each { int i ->
         String sn = serialFor(i, getChildDevice(printerDni(i)))
         String code = cloudCode(sn)
         if (code && !settings["p${i}_code"]) { app.updateSetting("p${i}_code", [value: code, type: "text"]); n++ }
+        if (!sn && settings["p${i}_code"]) {
+            String mine = settings["p${i}_code"].toString().trim()
+            List hits = cloudPrinters().findAll { k, v -> v.code?.toString() == mine }.keySet().toList()
+            if (hits.size() == 1 && !slotForSerial(hits[0] as String)) {
+                app.updateSetting("p${i}_serial", [value: hits[0], type: "text"])
+                logInfo "serial for ${settings["p${i}_name"] ?: 'printer ' + i} filled in from your Bambu account"
+                n++
+            }
+        }
     }
     return n
 }
@@ -979,6 +1037,23 @@ private Map bannerState() {
 // moves to Offline when its searches fail.
 private boolean reconnecting(dev) { dev.currentValue("connectionStatus") in ["Connecting", "Reconnecting", "Searching"] }
 
+// One line for a status that isn't Connected, saying what to do.
+private String statusText(String conn) {
+    switch (conn) {
+        case "Connected": return "Connected"
+        case "Serial needed": return "Serial number needed. Tap Edit Printer and enter it."
+        case "Waiting for printer": return "Connected, waiting for the printer's first status. Check the serial matches the printer."
+        case "Access code rejected": return "Access code rejected. Check it on the printer (Settings, Network)."
+        case "No access code": return "No access code. Tap Edit Printer and enter it."
+        case "Searching": return "Searching the network for this printer..."
+        case "Connecting": return "Connecting..."
+        case "Reconnecting": return "Reconnecting..."
+        case "Offline": return "Offline. Not found on the network, still checking."
+        case "Offline, search stopped": return "Offline, search stopped. Tap Search now to look again."
+        default: return conn ?: "Connecting..."
+    }
+}
+
 // ============================================================================
 // Lifecycle
 // ============================================================================
@@ -994,6 +1069,7 @@ def initialize() {
     if (state.search?.running) { Map s = state.search; s.running = false; state.search = s }   // its timer was cleared
     state.remove("fullLogArmed")   // unschedule() cleared its timer
     armLogRevert()
+    backfillSerials()
     Map cfg = configuredPrinters()
     printerDevices().each { dev ->
         if (!cfg.containsKey(dev.deviceNetworkId)) {
@@ -1030,7 +1106,7 @@ private setUpPrinter(String dni, Map p) {
 // Save printer: create and connect just this one, without restarting the others.
 private void savePrinter(int i) {
     Map p = configuredPrinters()[printerDni(i)] as Map
-    if (!p) { state.saveError = i; return }
+    if (!p || !p.serial) { state.saveError = i; return }
     state.remove("saveError")
     def dev = setUpPrinter(printerDni(i), p)
     if (dev) try { dev.initialize() } catch (e) { logErr "could not start ${dev.displayName}: ${e.message}" }
@@ -1045,6 +1121,18 @@ def uninstalled() {
         try { dev.removeAllChildren() } catch (e) { }
         try { deleteChildDevice(dev.deviceNetworkId) } catch (e) { log.warn "${APP_NAME}: could not delete ${dev.displayName}: ${e.message}" }
     }
+}
+
+// Printers added before 1.0.1 without a serial: copy the one the Printer learned, so they keep connecting.
+private void backfillSerials() {
+    slots().each { int i ->
+        if (validSerial(settings["p${i}_serial"]?.toString()?.trim()?.toUpperCase() ?: "")) return
+        def dev = getChildDevice(printerDni(i))
+        String sn = null
+        try { sn = dev?.getSerial()?.toString()?.toUpperCase() } catch (e) { }
+        if (sn && validSerial(sn)) { app.updateSetting("p${i}_serial", [value: sn, type: "text"]); logInfo "${dev.displayName}: serial saved in the app" }
+    }
+    if (cloudOn() && state.cloudPrinters) cloudFillCodes()   // saved account list, no sign-in call
 }
 
 // For the Printers, at connect time. Takes the Printer's DNI (bambu-pN).
@@ -1064,44 +1152,41 @@ String getAccessCode(String dni) {
 private List tipsTopics() {
     [
         [id: "modes", label: "Monitor or control", title: "Monitor only or Monitor and control?", group: "Getting started", icon: "pi-sliders-h",
-            body: "<p>Each printer has its own mode. Most people want <b>Monitor only</b>: Hubitat sees everything, and you keep printing and controlling from the Bambu apps as usual.</p>",
+            body: "<p>Each printer has its own mode, set on its <b>Edit Printer</b> page. Most people want <b>Monitor only</b>: Hubitat sees everything, and you keep printing and controlling from the Bambu apps as usual.</p>" +
+                "<p><b>Monitor and control</b> adds Pause, Resume, speed and optional Stop from Hubitat. Bambu's firmware only accepts those from its own software unless <b>Developer Mode</b> is on (printer: <b>Settings, LAN Only</b>), and Developer Mode takes the printer off Bambu Cloud.</p>",
             checklist: [
-                [title: "Monitor only (default)", detail: "Print state, progress, time left, temperatures, AMS, door, errors (in plain English with Error descriptions on), a dashboard tile, and the chamber light switch. Bambu Cloud, Bambu Handy and printing from anywhere keep working. Nothing to change on the printer."],
-                [title: "Monitor and control", detail: "Everything above, plus Pause, Resume, speed and optional Stop from Hubitat. Needs Developer Mode, which takes the printer off Bambu Cloud."],
-                [title: "Not sure?", detail: "Start with Monitor only. You can switch any time in the app; nothing else needs redoing."]
+                [title: "Monitor only (default)", detail: "Print state, progress, time left, temperatures, AMS, door, errors, a dashboard tile and the chamber light. Bambu Cloud, Bambu Handy and printing from anywhere keep working. Nothing to change on the printer."],
+                [title: "With control you lose", detail: "Bambu Cloud: the Bambu Handy app, remote printing and monitoring away from home, and cloud print history."],
+                [title: "With control you keep", detail: "Bambu Studio and OrcaSlicer on your home network, and printing from the printer's screen."],
+                [title: "Allow Stop", detail: "Off by default, even in control mode. Stop cancels the print for good, so only turn it on if you trust every rule, dashboard and voice assistant that can reach the printer."],
+                [title: "Not sure?", detail: "Start with Monitor only. You can switch any time; nothing else needs redoing."]
             ],
-            append: "control"],
-        [id: "control", label: "Control mode", title: "What changes with Monitor and control", group: "Getting started", icon: "pi-sliders-v",
-            body: "<p>Bambu's current firmware only accepts commands signed by Bambu's own software, unless <b>Developer Mode</b> is on. Developer Mode is under <b>Settings, LAN Only</b> on the printer.</p>",
-            checklist: [
-                [title: "You lose", detail: "Bambu Cloud: the Bambu Handy app, remote printing and monitoring away from home, and cloud print history."],
-                [title: "You keep", detail: "Bambu Studio and OrcaSlicer on your home network, and printing from the printer's screen."],
-                [title: "Hubitat gets", detail: "Printer Control (Pause, Resume, speed, and Stop if you allow it). The chamber light works in both modes."],
-                [title: "Allow Stop", detail: "Off by default. Stop cancels the print for good, so only turn it on if you trust every rule, dashboard and voice assistant that can reach the printer."]
-            ],
-            warning: "If Developer Mode is off, the printer refuses Printer Control. After each command the log says whether it took, and monitoring and the light keep working."],
+            warning: "If Developer Mode is off, the printer refuses Printer Control. The log says whether each command took, and monitoring and the light keep working either way."],
         [id: "setup", label: "Setup", title: "Adding a printer", group: "Getting started", icon: "pi-cog",
-            body: "<p>Tap <b>Find printers</b>, then <b>Add</b> next to your printer. Its name, IP address and serial fill in. Enter the <b>LAN access code</b>: it's on the printer under <b>Settings, Network</b> (<b>WLAN</b> on some models). Just read it: you don't need to turn on LAN Only.</p>" +
-                "<p>Not found? Tap <b>Add by hand</b> and enter the name, <b>IP address</b> and access code. Leave the serial blank: the integration reads it from the printer.</p>" +
-                "<p>Tap <b>Save printer</b>. It connects within a few seconds and adds its AMS units.</p>"],
+            body: "<p><b>Before you start</b>, have these ready:</p><ul>" +
+                "<li><b>LAN access code:</b> on the printer under <b>Settings, Network</b> (<b>WLAN</b> on some models). Just read it: you don't need to turn on LAN Only. Sign in with Bambu can fill it in for you.</li>" +
+                "<li><b>Serial number:</b> Find printers fills it in. Adding by hand? It's on the printer under <b>Settings, Device</b>, or in Bambu Handy under the printer's device info.</li>" +
+                "<li><b>Same network:</b> the printer and your hub on the same network. Guest and IoT networks often keep them apart.</li>" +
+                "<li><b>Nothing to change on the printer</b> for Monitor only. Control needs Developer Mode (see Monitor or control).</li></ul>" +
+                "<p><b>Then:</b></p><ol>" +
+                "<li>Tap <b>Find printers</b>, then <b>Add</b> next to your printer. Its name, IP address and serial fill in.</li>" +
+                "<li>Enter the <b>access code</b> (or let Sign in with Bambu fill it) and tap <b>Save printer</b>.</li>" +
+                "<li>It connects within a few seconds and adds its AMS units and light.</li></ol>" +
+                "<p>Not found? Tap <b>Add by hand</b> and enter the name, IP address, access code and serial.</p>"],
         [id: "find", label: "Finding printers", title: "Finding your printer", group: "Getting started", icon: "pi-search",
             body: "<p>Tap <b>Find printers</b> to search your network for about 10 seconds. Printers you've already added are marked <b>Already added</b>.</p>" +
                 "<p><b>None found?</b> Check that the printer is on and on the same network as your hub (guest and IoT networks often block discovery), then tap <b>Search again</b>. " +
                 "You can also enter the IP by hand. It's on the printer screen under Settings, Network.</p>" +
-                "<p><b>IP changed?</b> No action needed. The integration finds the printer by its serial number and reconnects on its own.</p>",
-            checklist: [
-                [title: "Online", detail: "Working normally."],
-                [title: "Reconnecting", detail: "Retrying, normal after a hub or printer restart."],
-                [title: "Searching", detail: "Looking for the printer on the network."],
-                [title: "Offline", detail: "Not found, still checking in the background."],
-                [title: "Offline, search stopped", detail: "Not found for 24 hours. Tap Search now on the printer's card to try again."]
-            ],
+                "<p><b>IP changed?</b> No action needed. The integration finds the printer by its serial number and reconnects on its own. " +
+                "How long it waits and searches is under <b>Quick Settings, Finding printers</b>; the defaults suit most networks.</p>" +
+                "<p>What each status on the printer's card means is under <b>Connection status</b>.</p>",
             warning: "Tip: reserving the printer's IP in your router keeps the address from changing."],
         [id: "cloud", label: "Sign in with Bambu", title: "Access codes from your Bambu account", group: "Getting started", icon: "pi-cloud",
             body: "<p>Optional. Set <b>Access codes</b> to <b>Sign in with Bambu</b>, open <b>Bambu account</b> and sign in. Bambu emails a code the first time.</p>" +
-                "<p>After that, <b>Find printers</b> fills in each printer's access code too, so <b>Add</b> then <b>Save printer</b> is all it takes.</p>",
+                "<p>After that, <b>Find printers</b> fills in each printer's access code too, so <b>Add</b> then <b>Save printer</b> is all it takes. " +
+                "A printer added by hand gets its serial from your account too, and <b>Edit Printer</b> lets you pick it from your account's printers.</p>",
             checklist: [
-                [title: "What it's used for", detail: "Only to read your printers' access codes. Monitoring stays on your own network, and Monitor only or control works the same."],
+                [title: "What it's used for", detail: "Only to read your printers' access codes and serials. Monitoring stays on your own network, and Monitor only or control works the same."],
                 [title: "Your password", detail: "Never saved. Only Bambu's sign-in token is kept, and Sign out removes it."],
                 [title: "Code changed on the printer", detail: "If a printer rejects its code, the app gets the current one from Bambu and reconnects on its own."],
                 [title: "Signed up with Google or Apple", detail: "Set a Bambu password first: in Bambu Handy, tap the person icon, then Account Security, Change Password."],
@@ -1112,6 +1197,7 @@ private List tipsTopics() {
             checklist: [
                 [title: "Tested", detail: "H2D, with an AMS and an AMS HT, using Bambu RFID spools and third-party spools."],
                 [title: "Should work, not tested yet", detail: "H2S, X1, P1 and A1 series. P1 and A1 get a full status at most every 5 minutes, automatically from the model (see Status updates)."],
+                [title: "Every model needs its serial", detail: "The integration listens only for your printer's own reports, which the P1 and A1 series require. Find printers and Sign in with Bambu fill it in."],
                 [title: "Help confirm yours", detail: "If your model isn't on the tested list, tap Diagnostics on the printer device and post the report in the community thread, even if everything works. Confirmed models are added to this list."],
                 [title: "Something looks wrong", detail: "Set Log level to Full, let it run through a check or a print, then tap Diagnostics and post both in the community thread."]
             ]],
@@ -1188,18 +1274,33 @@ private List tipsTopics() {
                 [title: "Ready to print", detail: "bedStatus becomes At temp."],
                 [title: "Dashboard", detail: "Add the printer as an Attribute tile and pick tile: state, file, progress bar, layers, time left and temperatures."]
             ]],
-        [id: "trouble", label: "Troubleshooting", title: "Troubleshooting", group: "Troubleshooting", icon: "pi-wrench",
-            body: "<p>The printer's status line on the main page usually says what's wrong.</p>",
+        [id: "status", label: "Connection status", title: "What the printer's status means", group: "Troubleshooting", icon: "pi-circle",
+            body: "<p>Each printer's card on the main page, and its Edit Printer page, show its connection status.</p>",
             checklist: [
-                [title: "Access code rejected", detail: "The code changes when the printer's network settings are reset or the code is refreshed. With Sign in with Bambu, the app updates it on its own. Otherwise read it again on the printer, update it here and tap Done."],
-                [title: "Waiting for printer", detail: "Connected, but no status yet. Some printers stay quiet while idle; start anything on the printer, or enter its serial (Settings, Device)."],
-                [title: "Serial doesn't match", detail: "The integration uses the serial the printer reports and logs a warning. Clear the serial field."],
-                [title: "Reconnecting or Offline", detail: "Check the printer is on and on the same network, and nothing blocks port 8883. It retries and searches for the printer on its own (see Finding printers)."],
+                [title: "Connected", detail: "Working normally."],
+                [title: "Connecting or Reconnecting", detail: "Retrying, normal for a minute after a hub or printer restart."],
+                [title: "Waiting for printer", detail: "Connected, but no status yet. Most often the serial in the app isn't this printer's: check it against Settings, Device on the printer."],
+                [title: "Serial needed", detail: "No serial number, so it can't connect. Tap Edit Printer and enter it, or pick it from your Bambu account."],
+                [title: "Access code rejected", detail: "The code changes when the printer's network settings are reset or the code is refreshed. With Sign in with Bambu, the app updates it on its own. Otherwise read it again on the printer and update it on Edit Printer."],
+                [title: "No access code", detail: "Enter it on Edit Printer."],
+                [title: "Searching", detail: "Looking for the printer on the network, in case its IP changed."],
+                [title: "Offline", detail: "Not found, still checking in the background."],
+                [title: "Offline, search stopped", detail: "Not found for a while (Quick Settings, Finding printers). Tap Search now on the printer's card to try again."]
+            ]],
+        [id: "trouble", label: "Troubleshooting", title: "Troubleshooting", group: "Troubleshooting", icon: "pi-wrench",
+            body: "<p><b>Stuck on Reconnecting, Waiting or Offline?</b> Check these in order:</p><ol>" +
+                "<li><b>Serial:</b> on Edit Printer, filled in and matching the printer (Settings, Device).</li>" +
+                "<li><b>Access code:</b> still the one on the printer (Settings, Network). It changes if the printer's network settings are reset.</li>" +
+                "<li><b>Network:</b> printer and hub on the same network, and nothing blocking port 8883 between them. Guest and IoT networks and VLANs are the usual cause.</li>" +
+                "<li><b>Printer awake:</b> on and connected to Wi-Fi. Tap Refresh on the card after it wakes.</li></ol>" +
+                "<p>Running Home Assistant, Bambu Studio, OrcaSlicer or Bambu Handy at the same time is fine.</p>",
+            checklist: [
                 [title: "Command refused", detail: "In Monitor only that's on purpose. In Monitor and control, turn on Developer Mode on the printer. The light works either way."],
                 [title: "Light came back on", detail: "The printer turns its light on when a print finishes. That's the printer, not Hubitat."],
                 [title: "Errors show only a code", detail: "Error descriptions is off (the default). Turn it on in Quick Settings for plain-English text, or look the code up on the Bambu Lab Wiki (see Error descriptions)."],
                 [title: "Error with no description, even with it on", detail: "Bambu added a code the table doesn't have yet. Post the code in the community thread so it can be added."],
-                [title: "Other models", detail: "Tested on the H2D. H2S, X1, P1 and A1 should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."]
+                [title: "Other models", detail: "Tested on the H2D. H2S, X1, P1 and A1 should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."],
+                [title: "Still stuck", detail: "Set Log level to Full, tap Refresh on the card, then tap Diagnostics on the printer device. Post the logs and the report in the community thread."]
             ]],
         [id: "logging", label: "Logging", title: "Log levels", group: "Troubleshooting", icon: "pi-list",
             body: "<p>One <b>Log level</b> in the app covers the app, every printer, light and AMS device. All of it shows under the app in <b>Logs</b>, labeled by device.</p>",

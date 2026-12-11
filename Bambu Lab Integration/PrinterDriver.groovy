@@ -5,7 +5,9 @@
     Notes:
      -One per printer slot (DNI bambu-pN), created by the app. MQTT over TLS to ssl://IP:8883, user bblp, password
       = LAN access code, fetched from the app at connect time and never stored here. Self-signed cert.
-     -Topics device/<serial>/report and /request. The serial is learned from the first report on device/+/report.
+     -Topics device/<serial>/report and /request only. P1/A1 drop a client that subscribes to anything else, so there is
+      no wildcard (1.0.1): no serial in the app means status Serial needed and no connection. Client ID gets a new suffix
+      on every connect so a half-closed old session can't knock out the new one.
      -Sampling: X1/H2 stream an 8.6 KB status every second while subscribed, printing or idle. The link stays up
       but the driver subscribes only for one full report per check (pushall, first report, unsubscribe): every
       30 s while printing, every 15 min idle (preferences). 3 misses reconnect. Watchdog every 5 min.
@@ -128,7 +130,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.0.0"
+@Field static final String VERSION     = "1.0.1"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
@@ -309,10 +311,12 @@ void configure(Map printer, Map opts) {
     if (state.printer != p) {
         // New IP: learn the serial again, unless it's this printer at a new address (same serial).
         if (p.ip != state.printer?.ip && (!p.serial || p.serial != state.serial)) state.remove("serial")
+        if (p.serial && state.serial && p.serial != state.serial) state.remove("serial")
         state.printer = p
     }
     if (state.opts != opts) state.opts = opts
     mem().remove("opts")
+    mem().remove("serialWarned")
     report("mode", opts?.control ? "Monitor and control" : "Monitor only")
 }
 
@@ -360,6 +364,17 @@ def connect() {
     m.connectAt = now()
     Map p = state.printer
     if (!p?.ip) return
+    if (!serial()) {
+        m.closingAt = now()
+        try { interfaces.mqtt.disconnect() } catch (e) { }
+        state.connected = false
+        setStatus("Serial needed")
+        if (!m.serialWarned) {
+            m.serialWarned = true
+            logE "serial number needed. Open the app, tap Edit Printer and enter it (printer screen: Settings, Device)."
+        }
+        return
+    }
     String code = null
     try { code = parent?.getAccessCode(device.deviceNetworkId) } catch (e) { logE "could not get the access code from the app: ${e.message}" }
     if (!code) {
@@ -373,7 +388,8 @@ def connect() {
     String broker = "ssl://${p.ip}:8883"
     logF "connecting to ${broker}"
     try {
-        interfaces.mqtt.connect(broker, "hubitat-bambu-${device.id}", "bblp", code, ignoreSSLIssues: true, tlsVersion: "1.2", cleanSession: true)
+        String cid = "hubitat-bambu-${device.id}-${now() % 100000L}"
+        interfaces.mqtt.connect(broker, cid, "bblp", code, ignoreSSLIssues: true, tlsVersion: "1.2", cleanSession: true)
         onConnected()
     } catch (e) {
         String why = e.message ?: e.toString()
@@ -419,8 +435,8 @@ private void onConnected() {
 // Sampling: subscribe, one full report, unsubscribe
 // ============================================================
 
-// Wildcard until the printer itself has told us its serial, so a mistyped serial in the app can't block data.
-private String reportTopic() { state.serial ? "device/${state.serial}/report" : "device/+/report" }
+// This printer's topic only: P1/A1 disconnect a client that subscribes to a wildcard.
+private String reportTopic() { serial() ? "device/${serial()}/report" : null }
 
 // P1/A1 or not yet known: pushall is rationed.
 private boolean limited() {
@@ -433,6 +449,7 @@ def startSample() {
     if (m.sampling && m.quick && m.forceFull) endSample(((m.lastRx ?: 0L) as long) >= ((m.sampleAt ?: 0L) as long))   // Refresh mid quick check
     if (!state.connected || m.sampling) return
     String t = reportTopic()
+    if (!t) { setStatus("Serial needed"); return }
     try { interfaces.mqtt.subscribe(t) } catch (e) {
         markDown("subscribe failed: ${e.message}")
         scheduleReconnect()
@@ -492,9 +509,9 @@ def sampleTimeout() {
     int missed = ((m.missed ?: 0) as int) + 1
     m.missed = missed
     if (!state.serial) {
-        // Never heard from it: an idle printer may send nothing until asked, and asking needs the serial.
+        // Never heard from it: most often the serial in the app isn't this printer's.
         setStatus("Waiting for printer")
-        if (missed == 1) logE "connected, but no status from the printer yet. If it stays this way, enter its serial in the app (printer Settings, Device)."
+        if (missed == 1) logE "connected, but no status from the printer yet. Check that the serial in the app matches the printer (Settings, Device)."
     } else if (missed >= 3) {
         markDown("no reply to 3 status requests")
         scheduleReconnect()
@@ -725,10 +742,8 @@ private void learnSerial(String topic) {
     if (!mt.find()) return
     String s = mt.group(1)
     if (s == state.serial) return
-    String typed = state.printer?.serial?.toString()
     state.serial = s
-    if (typed && typed != s) logE "the serial in the app (${typed}) doesn't match the printer (${s}). Using the printer's. You can clear the serial in the app."
-    else logN "printer serial is ${s}"
+    logN "printer serial is ${s}"
     Map m = mem()
     String t = "device/${s}/report"
     if (m.sampling && m.subTopic != t) {

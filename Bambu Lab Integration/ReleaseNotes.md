@@ -1,3 +1,32 @@
+**Release: Bambu Lab Integration v1.0.1**
+Fixes P1 and A1 printers stuck on Reconnecting, and makes the app clearer and easier to use.
+
+**Problem:**
+- P1 and A1 printers could stay on **Reconnecting** forever. Until it knew the printer's serial, the integration listened on a catch-all topic, which the X1 and H2 series accept but the P1 and A1 series answer by dropping the connection. This happened even with the serial filled in, until the printer had answered once.
+- A printer added by hand could end up with no serial at all, and nothing on screen said so.
+- Remove Printer sat right next to Refresh on every printer card, where it was easy to tap by mistake.
+- Full serial numbers showed on the printer cards and search results, so screenshots shared them.
+- Quick Settings mixed everyday settings with three search timers most people never change.
+- Tips had two overlapping topics on modes, and connection statuses were explained in the Finding printers topic.
+
+**The Fix:**
+- The integration only ever listens on the printer's own topic. With no serial, the printer shows **Serial needed** instead of a reconnect loop.
+- The serial number is now required. Find printers fills it in, **Sign in with Bambu** fills it in by matching the access code, and **Edit Printer** lets you pick it from your Bambu account. Printers that already learned their serial keep working and have it saved in the app.
+- Each connection uses a fresh client ID, so a half-closed old connection can't knock out the new one.
+- **Remove Printer** moved to the bottom of the Edit Printer page, in red, still with tap twice to confirm.
+- Serials on screen are shortened to the first and last four characters.
+- The printer card and Edit Printer page say what each problem status means and what to do.
+- The search timers moved to **Quick Settings, Finding printers**.
+- Tips: one **Monitor or control** topic, **Setup** with a Before you start list, a new **Connection status** topic, and a Troubleshooting checklist for printers stuck on Reconnecting, Waiting or Offline.
+
+**Action needed:**
+- Update through HPM. Printers that are working now keep working, no Done needed.
+- A printer showing **Serial needed**: tap **Edit Printer**, enter the serial (printer screen: Settings, Device) or pick it from your Bambu account, then tap **Done**.
+
+Thanks to [@USERNAME] for the P1S report and Diagnostics that tracked this down.
+
+---
+
 **Release: Bambu Lab Integration v1.0.0**
 The first full release. Out of beta after weeks of daily printing on two H2Ds.
 

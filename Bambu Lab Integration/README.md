@@ -1,6 +1,6 @@
 # Bambu Lab Integration for Hubitat
 
-> **Status: v1.0.0.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT); H2S, X1, P1 and A1 should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
+> **Status: v1.0.1.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT); H2S, X1, P1 and A1 should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
 
 ## What you get
 
@@ -15,7 +15,8 @@ You choose which light and AMS devices Hubitat creates on the app's **Equipment*
 ## Requirements
 
 - A Bambu Lab printer on the same network as the hub (X1, P1, A1 and H2 series)
-- The printer's LAN access code, or your Bambu account to fill it in (Find printers fills in the IP and serial)
+- The printer's LAN access code, or your Bambu account to fill it in
+- The printer's serial number. Find printers fills it in (with the IP), or it's on the printer under **Settings, Device**
 - Hubitat 2.3.0 or later
 - Monitor only needs nothing else. Monitor and control needs Developer Mode (see **Modes**).
 
@@ -26,6 +27,8 @@ You choose which light and AMS devices Hubitat creates on the app's **Equipment*
 | H2D (with AMS and AMS HT) | Tested |
 | H2S, X1 series | Should work, not tested yet |
 | P1 and A1 series | Should work, not tested yet (status every 5 minutes, see **Printer preferences**) |
+
+Every model needs its serial number: the integration only listens for your printer's own reports, which the P1 and A1 series require.
 
 If you have a model that isn't marked tested, tap **Diagnostics** on the printer device and post the report in the forum thread, even if everything works. Confirmed models are added here.
 
@@ -39,15 +42,15 @@ If you have a model that isn't marked tested, tap **Diagnostics** on the printer
 ## Set up
 
 1. Open **Integrations** in the left menu and add **Bambu Lab Integration**.
-2. Tap **Find printers**, then **Add** next to your printer. A **New printer** box opens with its name, IP address and serial filled in. Enter the LAN access code, pick a **Mode** and tap **Save printer**. The access code is on the printer under **Settings, Network** (**WLAN** on some models). Just read it: Monitor only doesn't need LAN Only or Developer Mode, and the Bambu Handy app keeps working. If the search doesn't find the printer, tap **Add by hand** and enter the IP; leave the serial blank and the integration reads it from the printer.
+2. Tap **Find printers**, then **Add** next to your printer. A **New printer** box opens with its name, IP address and serial filled in. Enter the LAN access code, pick a **Mode** and tap **Save printer**. The access code is on the printer under **Settings, Network** (**WLAN** on some models). Just read it: Monitor only doesn't need LAN Only or Developer Mode, and the Bambu Handy app keeps working. If the search doesn't find the printer, tap **Add by hand** and enter the IP and serial number. The serial is on the printer under **Settings, Device**, or in Bambu Handy under the printer's device info; with Sign in with Bambu you can pick it from your account instead.
 3. The printer connects and adds its light and AMS devices within a few seconds. **Cancel** drops a new printer you don't want.
 
-**Optional: Sign in with Bambu.** In Quick Settings, set **Access codes** to **Sign in with Bambu**, open **Bambu account** and sign in (Bambu emails a code the first time). Find printers then fills in the access codes too, and if a printer's code changes, the app gets the new one on its own. Your password isn't saved, and monitoring stays on your network: the account is only used to read access codes. Signed up with Google or Apple? Set a Bambu password first in Bambu Handy (person icon, Account Security, Change Password).
+**Optional: Sign in with Bambu.** In Quick Settings, set **Access codes** to **Sign in with Bambu**, open **Bambu account** and sign in (Bambu emails a code the first time). Find printers then fills in the access codes too, a printer added by hand gets its serial from your account, and if a printer's code changes, the app gets the new one on its own. Your password isn't saved, and monitoring stays on your network: the account is only used to read access codes and serials. Signed up with Google or Apple? Set a Bambu password first in Bambu Handy (person icon, Account Security, Change Password).
 4. Open the app again and tap **Equipment** to turn off anything you don't want in Hubitat.
 
-Once connected, each printer shows as a card with its status, mode and AMS units (each tray's color and amount left, with low ones highlighted). **Edit Printer** opens its settings on their own page (tap **Done** there to save and reconnect), **Refresh** asks for a status now, and **Remove Printer** (tap twice) deletes that printer and its devices. The app's **Tips & Troubleshooting** page covers choosing a mode, setup, rules and common problems.
+Once connected, each printer shows as a card with its status, mode and AMS units (each tray's color and amount left, with low ones highlighted). **Edit Printer** opens its settings on their own page (tap **Done** there to save and reconnect), and **Refresh** asks for a status now. **Remove Printer** is at the bottom of the Edit Printer page (tap twice); it deletes that printer and its devices from Hubitat. Serials on screen are shortened (first and last four characters) so screenshots don't share them. The app's **Tips & Troubleshooting** page covers choosing a mode, setup, rules and common problems.
 
-**If the printer's IP changes** (after a power outage or router restart), nothing needs doing. When a printer stays unreachable for a few minutes (5 by default, **Search for a lost printer after**), the integration looks for it on the network by its serial number, updates the IP and reconnects. Its status reads **Reconnecting**, then **Searching**, then **Offline** if it can't be found (still checked in the background). After 24 hours (**Stop searching after**) it stops searching, shows **Offline, search stopped** and tries the last address every hour; **Search now** on the printer's card looks again. A hub reboot or firmware update doesn't count as offline time. A DHCP reservation for the printer keeps its IP address from changing in the first place.
+**If the printer's IP changes** (after a power outage or router restart), nothing needs doing. When a printer stays unreachable for a few minutes (5 by default, **Search for a lost printer after** under Quick Settings, **Finding printers**), the integration looks for it on the network by its serial number, updates the IP and reconnects. Its status reads **Reconnecting**, then **Searching**, then **Offline** if it can't be found (still checked in the background). After 24 hours (**Stop searching after**) it stops searching, shows **Offline, search stopped** and tries the last address every hour; **Search now** on the printer's card looks again. A hub reboot or firmware update doesn't count as offline time. A DHCP reservation for the printer keeps its IP address from changing in the first place.
 
 ## Modes
 
@@ -144,19 +147,21 @@ One **Log level** in the app covers the app, every printer and every light and A
 
 **Sign in with Bambu says Cloudflare blocked it.** Bambu's website protection occasionally blocks requests. Try again later, or enter the access code by hand.
 
+**Stuck on Reconnecting, Waiting or Offline?** Check in order: the **serial** on Edit Printer matches the printer (**Settings, Device**); the **access code** is still the one on the printer; the printer and hub are on the **same network** with nothing blocking port 8883 (guest and IoT networks and VLANs are the usual cause); the printer is **on**. Running Home Assistant, Bambu Studio, OrcaSlicer or Bambu Handy at the same time is fine.
+
+**Serial needed.** The printer has no serial number in the app, so it can't connect. Tap **Edit Printer** and enter it, or pick it from your Bambu account.
+
 **Printer offline.** The printer reconnects on its own, waiting a little longer each try (up to 5 minutes), and searches the network for it if its IP changed. Check it is on and on the same network, and that nothing blocks port 8883. **Search now** on its card looks again right away.
 
 **Find printers finds nothing.** The hub and printer must be on the same network; guest and IoT networks often block discovery. Add the printer by hand with its IP instead.
 
-**Waiting for printer.** Connected, but the printer hasn't sent a status yet, so its serial isn't known. Some printers stay quiet while idle. Enter the serial in the app (printer **Settings, Device**), or start anything on the printer.
-
-**The serial in the app doesn't match.** The integration uses the serial the printer reports and logs a warning. Clear the serial field in the app.
+**Waiting for printer.** Connected, but no status yet. Most often the serial in the app isn't this printer's: check it against **Settings, Device** on the printer and fix it on Edit Printer.
 
 **Commands do nothing.** In Monitor only they're refused on purpose; use the Bambu apps. In Monitor and control, turn on Developer Mode on the printer. The log says after each command whether it took.
 
 **The light turned itself back on.** The printer turns its light on when a print finishes.
 
-**X1, P1 or A1 looks wrong.** These models aren't tested yet. Set **Log level** to **Full**, let it run through a check or a print, and post the logs in the community thread.
+**X1, P1 or A1 looks wrong.** These models aren't tested yet. Set **Log level** to **Full**, let it run through a check or a print, then tap **Diagnostics** and post the logs and the report in the community thread.
 
 **A device I deleted came back, or one is missing.** Use the app's **Equipment** page. Deleting a device from the Devices page turns it off there; turn it back on to recreate it.
 
