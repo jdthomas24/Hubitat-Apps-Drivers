@@ -1,5 +1,5 @@
 /*
-    Holiday Lighting Plus - Holiday  v1.0.22
+    Holiday Lighting Plus - Holiday  v1.0.23
     No longer used. From v1.0.8 holidays live inside Holiday Lighting Plus, which moves
     holidays from this app into itself and removes them. Safe to delete after updating.
     Based on Holiday Lighting by Mike Bishop (https://github.com/MikeBishop/hubitat-holiday)

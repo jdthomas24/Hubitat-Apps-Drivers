@@ -1,3 +1,24 @@
+**Release: Holiday Lighting Plus v1.0.23**
+A step-by-step guide for sharing lights with your own Room Lighting or Rule Machine automations, and a fix to the Rule Machine advice from 1.0.22.
+
+**Problem:**
+- The 1.0.22 Tips said to use Holiday Lights Active in a Rule Machine Required Expression. Rule Machine checks that just before the trigger's change, so the "Holiday Lights Active turns off" trigger was skipped and the rule never took over when the holiday ended.
+- When a holiday ended, Holiday Lights Active could turn off before the app turned the holiday lights off, so an automation taking over could be switched right back off.
+- The holiday switch tip said the app "never turns the holiday switch off," which read as if the schedule didn't end the show either.
+- There were no samples showing what to change in an automation.
+
+**The Fix:**
+- New Tips topic **Holidays and your own rules** (and README section) with the same sample built in Room Lighting and in Rule Machine, the lines to add highlighted, and what happens on a holiday night.
+- Rule Machine: no Required Expression. The holiday check goes in the IF, with "Holiday Lights Active turns off" as a second trigger.
+- Holiday Lights Active (and the holiday hub variable) now turn off 2 seconds after the holiday lights are handled, so your automation always runs last.
+- Clearer holiday switch wording, and a note on how it differs from Holiday Lights Active.
+
+**Action needed:**
+- If you set up a Rule Machine rule from the 1.0.22 Tips, remove the Required Expression and put "Holiday Lights Active is off" in the IF instead (see the new Tips topic).
+- HPM users: update through HPM.
+
+---
+
 **Release: Holiday Lighting Plus v1.0.22**
 Easier to share lights with your own rules, and power switches can stay on for everyday lighting.
 

@@ -28,12 +28,62 @@ https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Holiday%2
 `HolidayApp.groovy` is only needed when updating from v1.0.7 or earlier, where each holiday was its own app. Opening the app once moves those holidays inside it.
 
 
-## Working with your own rules
+## Holidays and your own rules
 
-- **Easiest:** set your normal dusk-to-dawn lighting in **Everyday lighting**. A holiday takes priority during its hours, then the same lights go back to everyday lighting.
-- **Your own rules:** turn on **Advanced > Status switch**. **Holiday Lights Active** is on while holiday lights show. In your rule, use it as a Required Expression (is off), and add "Holiday Lights Active turns off" as a trigger with an "IF between sunset and sunrise" check, so the rule takes over when the holiday ends. Turn off **Restore lights**.
-- **Hub variables:** **Advanced > Hub variables > Holiday lights showing** works the same way.
-- **Smart-switch powered lights:** turn on **These switches power the lights** on the main page so everyday lighting keeps them on.
+Holiday lights borrow your lights for their hours, then hand them back. If Room Lighting or Rule Machine also runs those lights, a few settings let your automation wait during the holiday and take over when it ends.
+
+**In this app:** turn on **Advanced > Status switch** and turn off **Advanced > Restore lights**. **Holiday Lights Active** is on while holiday lights show and turns off when they stop.
+
+**Sample:** exterior lights on at Sunset-10 and off at Sunrise-30, on a night a holiday runs Sunset to 11:00 PM. Lines marked `<- add` are what you add.
+
+**Room Lighting: Lights - Exterior Night**
+
+```
+Means to Activate Lights
+    Activate when time is Sunset-10 minutes
+    Activate when Holiday Lights Active turns off              <- add
+
+Activate Lights Options > Limit Activation under these Conditions
+    [x] Switch is on: Holiday Lights Active                    <- add
+    [x] To only between two times: Sunset-10 and Sunrise-30    <- add
+
+Means to Turn Off Lights
+    Turn Off when time is Sunrise-30 minutes
+    Limit Turning Off: Switch is on: Holiday Lights Active     <- add
+```
+
+**Rule Machine: Lights - Exterior Night**
+
+```
+Select Trigger Events
+    Certain Time: Sunset-10 minutes
+    OR Holiday Lights Active turns off                         <- add
+
+Select Actions to Run
+    IF (Time between Sunset-10 and Sunrise-30
+        AND Holiday Lights Active is off) THEN                 <- add
+        On: Landscape Lights, Front Porch Light, Driveway Light
+        Wait for Event: Certain Time: Sunrise-30 minutes
+        Off: Landscape Lights, Front Porch Light, Driveway Light
+    END-IF                                                     <- add
+```
+
+**What happens on a holiday night**
+
+- **Sunset-10:** your automation is skipped. Holiday colors show.
+- **11:00 PM:** the holiday ends, Holiday Lights Active turns off, and your lights come on.
+- **Sunrise-30:** your lights turn off.
+- **Other nights:** on at sunset, off at sunrise, as usual.
+
+**Good to know**
+
+- **Why the extra trigger:** an automation doesn't replay a sunset it skipped, so "Holiday Lights Active turns off" is what starts it when the holiday ends. The time check keeps lights from coming on in the morning if a holiday runs until sunrise.
+- **Rule Machine: don't use a Required Expression for this.** Rule Machine checks it just before the trigger's change, so the "turns off" trigger would still see the holiday as on and be skipped. Put the check in the IF.
+- **Motion rules** only need the wait (the limits in Room Lighting, or the IF check in Rule Machine). The next motion picks things back up.
+- **Mixed lights:** if your automation also runs lights the holiday doesn't use, split it in two, or those lights skip their sunset turn-on on holiday nights too.
+- **No rules at all:** set your normal dusk-to-dawn lighting in **Everyday lighting**. For lights powered by a smart switch, turn on **These switches power the lights** on the main page.
+- **Hub variables:** **Advanced > Hub variables > Holiday lights showing** works the same as the status switch, in a Rule Machine IF.
+
 ## Setup
 
 1. **Lights:** pick your RGB lights (and any switches to turn on during holidays) on the main page. Tap **Done** once so the app is saved.
@@ -52,8 +102,10 @@ Christmas Day, holiday times 8:00 to 10:00 AM, holiday switch = Breakfast Light.
 
 - Breakfast Light on at 8:30 on Christmas Day: holiday lights start.
 - Breakfast Light off: holiday lights stop (and restore, if that's on).
-- 10:00 AM: holiday lights stop even if the switch is still on. The app never turns the switch off itself.
+- 10:00 AM: holiday lights turn off on schedule, even if the switch is still on. The app only watches the switch and never changes it, since it may be a light you use for something else.
 - Any other day: the switch does nothing here.
+
+The holiday switch is one you or your rules turn on, to allow holiday lights to show. **Holiday Lights Active** (Advanced > Status switch) is turned on and off by the app, to tell your rules a holiday is showing.
 
 ## Coming from Mike's Holiday Lighting
 
