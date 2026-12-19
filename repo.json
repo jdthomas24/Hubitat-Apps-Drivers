@@ -1,133 +1,146 @@
+
 {
-    "author": "Jdthomas24",
-    "gitHubUrl": "https://github.com/jdthomas24",
-    "payPalUrl": "https://www.paypal.com/paypalme/jdthomas24",
-    "packages": [
-        {
-            "name": "Battery Monitor 2.0",
-            "category": "Utility",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/packageManifest.json",
-            "description": "Advanced Hubitat battery monitoring with analytics, trends, and replacement tracking. Auto-discover devices, monitor battery health, track replacements, and receive daily reports.",
-            "descriptive": "",
-            "tags": [
-                "Energy Monitoring",
-                "Monitoring"
-            ]
-        },
-        {
-            "name": "SmartThings Motion Sensor Driver",
-            "category": "Drivers",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/SmartThings%20Motion%20Sensor/packagemanifest.json",
-            "description": "Custom Hubitat driver for SmartThings Zigbee motion sensors with local processing and battery reporting.",
-            "descriptive": "",
-            "tags": [
-                "Zigbee",
-                "Sensors"
-            ]
-        },
-        {
-            "name": "Pentair IntelliCenter Controller",
-            "category": "Integrations",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Pentair%20Intellicenter%20Control/packagemanifest.json",
-            "description": "Local control of a Pentair IntelliCenter pool controller: pool and spa, heat, pumps, circuits, sensors and salt cell, with an equipment picker. No cloud.",
-            "descriptive": "",
-            "tags": [
-                "Pool & Spa"
-            ]
-        },
-        {
-            "name": "Device Health Monitor",
-            "category": "Utility",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Device%20Health%20Monitor/packageManifest.json",
-            "description": "Monitor device check-in health across Zigbee, Z-Wave, Matter, Hub Mesh, LAN, Virtual and Hub Variable and learns each device's normal pattern and alerts you when something goes quiet.",
-            "descriptive": "",
-            "tags": [
-                "ZWave",
-                "Zigbee",
-                "Matter",
-                "LAN"
-            ]
-        },
-        {
-            "name": "Moonraker Klipper Printer",
-            "category": "Utility",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Moonraker%20Klipper%203D%20Printer/packageManifest.json",
-            "description": "Hubitat driver for Moonraker/Klipper 3D printers. Monitor print status, temperatures, and progress via live dashboard tiles. Start, pause, resume, and cancel prints directly from Hubitat or any automation rule. Supports Sonicpad multi-printer setups and standard Raspberry Pi/BTT installs.",
-            "descriptive": "",
-            "tags": [
-                "Automations & Groups",
-                "Notifications",
-                "Tools & Utilities"
-            ]
-        },
-        {
-            "name": "Reolink Integration",
-            "category": "Safety & Security",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Reolink%20Integration/packagemanifest.json",
-            "description": "Discovers and manages Reolink cameras, doorbells, NVRs, and Home Hubs over the local HTTP API. Motion/AI detection, doorbell button press, snapshots, PTZ with preset recall, spotlight, night vision, siren, and battery %. No cloud account required.",
-            "descriptive": "",
-            "tags": [
-                "Cameras & Video",
-                "Safety & Security",
-                "Doorbell"
-            ]
-        },
-        {
-            "name": "Sofabaton Integration",
-            "category": "Integrations",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/SofaBaton%20Integration/packagemanifest.json",
-            "description": "Connects Sofabaton X2 and X1S universal remote hubs to Hubitat. Activities become switches kept in sync with the remote, and spare remote keys can control Hubitat lights and scenes. X2 runs fully local over Hubitat's built-in MQTT broker.",
-            "descriptive": "",
-            "tags": [
-                "Remotes & Buttons",
-                "Audio & Video",
-                "Entertainment"
-            ]
-        },
-        {
-            "name": "Apple TV Integration",
-            "category": "Integrations",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Apple%20TV%20Integration/packagemanifest.json",
-            "description": "Local control of Apple TVs, no bridge or cloud. Finds them on your network, pairs with the on-screen PIN, and creates one device each: on/off from scenes and rules, play/pause and playback state, Siri Remote buttons, volume, and app launching.",
-            "descriptive": "",
-            "tags": [
-                "Audio & Video",
-                "Entertainment",
-                "Remotes & Buttons"
-            ]
-        },
-        {
-            "name": "Leviton Smart Load Center",
-            "category": "Integrations",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Leviton%20Smart%20Load%20Center/packagemanifest.json",
-            "description": "Leviton LWHEM and LDATA smart panels: per-breaker and CT clamp power, current, voltage and energy, with optional remote trip and reset.",
-            "descriptive": "",
-            "tags": [
-                "Energy Monitoring",
-                "Monitoring"
-            ]
-        },
-        {
-            "name": "Roborock Integration",
-            "category": "Integrations",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Roborock%20Integration/packageManifest.json",
-            "description": "Local control of Roborock robot vacuums after a one-time sign-in: live status, start, pause, dock and room cleaning, fan and mop settings, consumables, Roborock scenes, automatic IP recovery and an optional dashboard tile.",
-            "descriptive": "",
-            "tags": [
-                "Cleaning",
-                "Appliances"
-            ]
-        },
-        {
-            "name": "Bambu Lab Integration",
-            "category": "Integrations",
-            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Bambu%20Lab%20Integration/packagemanifest.json",
-            "description": "Local monitoring of Bambu Lab 3D printers over your network, with optional control: print status, temperatures, errors in plain English, AMS filament left with empty and low alerts, and a dashboard tile. Finds printers on the network and reconnects when their IP changes. Bambu Cloud and Handy keep working.",
-            "descriptive": "",
-            "tags": [
-                "3D Printing",
-                "Monitoring"
-            ]
-        }
-    ]
+  "author": "Jdthomas24",
+  "gitHubUrl": "https://github.com/jdthomas24",
+  "payPalUrl": "https://www.paypal.com/paypalme/jdthomas24",
+  "packages": [
+    {
+      "name": "Battery Monitor 2.0",
+      "category": "Utility",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/packageManifest.json",
+      "description": "Advanced Hubitat battery monitoring with analytics, trends, and replacement tracking. Auto-discover devices, monitor battery health, track replacements, and receive daily reports.",
+      "descriptive": "",
+      "tags": [
+        "Energy Monitoring",
+        "Monitoring"
+      ]
+    },
+    {
+      "name": "SmartThings Motion Sensor Driver",
+      "category": "Drivers",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/SmartThings%20Motion%20Sensor/packagemanifest.json",
+      "description": "Custom Hubitat driver for SmartThings Zigbee motion sensors with local processing and battery reporting.",
+      "descriptive": "",
+      "tags": [
+        "Zigbee",
+        "Sensors"
+      ]
+    },
+    {
+      "name": "Pentair IntelliCenter Controller",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Pentair%20Intellicenter%20Control/packagemanifest.json",
+      "description": "Local control of a Pentair IntelliCenter pool controller: pool and spa, heat, pumps, circuits, sensors and salt cell, with an equipment picker. No cloud.",
+      "descriptive": "",
+      "tags": [
+        "Pool & Spa"
+      ]
+    },
+    {
+      "name": "Device Health Monitor",
+      "category": "Utility",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Device%20Health%20Monitor/packageManifest.json",
+      "description": "Monitor device check-in health across Zigbee, Z-Wave, Matter, Hub Mesh, LAN, Virtual and Hub Variable and learns each device's normal pattern and alerts you when something goes quiet.",
+      "descriptive": "",
+      "tags": [
+        "ZWave",
+        "Zigbee",
+        "Matter",
+        "LAN"
+      ]
+    },
+    {
+      "name": "Moonraker Klipper Printer",
+      "category": "Utility",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Moonraker%20Klipper%203D%20Printer/packageManifest.json",
+      "description": "Hubitat driver for Moonraker/Klipper 3D printers. Monitor print status, temperatures, and progress via live dashboard tiles. Start, pause, resume, and cancel prints directly from Hubitat or any automation rule. Supports Sonicpad multi-printer setups and standard Raspberry Pi/BTT installs.",
+      "descriptive": "",
+      "tags": [
+        "Automations & Groups",
+        "Notifications",
+        "Tools & Utilities"
+      ]
+    },
+    {
+      "name": "Reolink Integration",
+      "category": "Safety & Security",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Reolink%20Integration/packagemanifest.json",
+      "description": "Discovers and manages Reolink cameras, doorbells, NVRs, and Home Hubs over the local HTTP API. Motion/AI detection, doorbell button press, snapshots, PTZ with preset recall, spotlight, night vision, siren, and battery %. No cloud account required.",
+      "descriptive": "",
+      "tags": [
+        "Cameras & Video",
+        "Safety & Security",
+        "Doorbell"
+      ]
+    },
+    {
+      "name": "Sofabaton Integration",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/SofaBaton%20Integration/packagemanifest.json",
+      "description": "Connects Sofabaton X2 and X1S universal remote hubs to Hubitat. Activities become switches kept in sync with the remote, and spare remote keys can control Hubitat lights and scenes. X2 runs fully local over Hubitat's built-in MQTT broker.",
+      "descriptive": "",
+      "tags": [
+        "Remotes & Buttons",
+        "Audio & Video",
+        "Entertainment"
+      ]
+    },
+    {
+      "name": "Apple TV Integration",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Apple%20TV%20Integration/packagemanifest.json",
+      "description": "Local control of Apple TVs, no bridge or cloud. Finds them on your network, pairs with the on-screen PIN, and creates one device each: on/off from scenes and rules, play/pause and playback state, Siri Remote buttons, volume, and app launching.",
+      "descriptive": "",
+      "tags": [
+        "Audio & Video",
+        "Entertainment",
+        "Remotes & Buttons"
+      ]
+    },
+    {
+      "name": "Leviton Smart Load Center",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Leviton%20Smart%20Load%20Center/packagemanifest.json",
+      "description": "Leviton LWHEM and LDATA smart panels: per-breaker and CT clamp power, current, voltage and energy, with optional remote trip and reset.",
+      "descriptive": "",
+      "tags": [
+        "Energy Monitoring",
+        "Monitoring"
+      ]
+    },
+    {
+      "name": "Roborock Integration",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Roborock%20Integration/packageManifest.json",
+      "description": "Local control of Roborock robot vacuums after a one-time sign-in: live status, start, pause, dock and room cleaning, fan and mop settings, consumables, Roborock scenes, automatic IP recovery and an optional dashboard tile.",
+      "descriptive": "",
+      "tags": [
+        "Cleaning",
+        "Appliances"
+      ]
+    },
+    {
+      "name": "Bambu Lab Integration",
+      "category": "Integrations",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Bambu%20Lab%20Integration/packagemanifest.json",
+      "description": "Local monitoring of Bambu Lab 3D printers over your network, with optional control: print status, temperatures, errors in plain English, AMS filament left with empty and low alerts, and a dashboard tile. Finds printers on the network and reconnects when their IP changes. Bambu Cloud and Handy keep working.",
+      "descriptive": "",
+      "tags": [
+        "3D Printing",
+        "Monitoring"
+      ]
+    },
+    {
+      "id": "121dd517-b891-4460-9a38-4c59d163ecb5",
+      "name": "Holiday Lighting Plus",
+      "category": "Lighting",
+      "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Holiday%20Lighting%20Plus/packageManifest.json",
+      "description": "Themed light shows on RGB lights for 31 built-in holidays or your own dates: per-holiday times, colors, lights and switches, smooth color fades, a Test button and light restore. Built on Mike Bishop's Holiday Lighting.",
+      "descriptive": "",
+      "tags": [
+        "Lights & Switches",
+        "Holiday"
+      ]
+    }
+  ]
 }
