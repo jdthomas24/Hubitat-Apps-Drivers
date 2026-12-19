@@ -27,6 +27,13 @@ https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Holiday%2
 
 `HolidayApp.groovy` is only needed when updating from v1.0.7 or earlier, where each holiday was its own app. Opening the app once moves those holidays inside it.
 
+
+## Working with your own rules
+
+- **Easiest:** set your normal dusk-to-dawn lighting in **Everyday lighting**. A holiday takes priority during its hours, then the same lights go back to everyday lighting.
+- **Your own rules:** turn on **Advanced > Status switch**. **Holiday Lights Active** is on while holiday lights show. In your rule, use it as a Required Expression (is off), and add "Holiday Lights Active turns off" as a trigger with an "IF between sunset and sunrise" check, so the rule takes over when the holiday ends. Turn off **Restore lights**.
+- **Hub variables:** **Advanced > Hub variables > Holiday lights showing** works the same way.
+- **Smart-switch powered lights:** turn on **These switches power the lights** on the main page so everyday lighting keeps them on.
 ## Setup
 
 1. **Lights:** pick your RGB lights (and any switches to turn on during holidays) on the main page. Tap **Done** once so the app is saved.

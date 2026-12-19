@@ -1,5 +1,5 @@
 /*
-    Holiday Lighting Plus  v1.0.21
+    Holiday Lighting Plus  v1.0.22
     Based on Holiday Lighting by Mike Bishop (https://github.com/MikeBishop/hubitat-holiday)
     Copyright (c) 2022 Mike Bishop. MIT License, see LICENSE in this folder.
     Changes copyright (c) 2026 jdthomas24, same license.
@@ -109,6 +109,10 @@ Map mainPage() {
                 multiple: true, width: 6, submitOnChange: true
             input "powerUpDelay", "enum", title: "Wait after turning switches on, before setting colors", width: 6,
                 options: POWER_DELAYS, defaultValue: DEFAULT_POWER_DELAY
+            if( switchesForHoliday ) {
+                input "powerEveryday", "bool", title: "These switches power the lights (keep them on for everyday lighting too)",
+                    defaultValue: false, submitOnChange: true, width: 6
+            }
             paragraph rawHtml: true, hintHtml("Use the wait when a switch powers the lights, so they're on before colors are sent. " +
                 "Each holiday can use only some of the lights or other switches."), width: 6
             syncLightSlots();
@@ -582,9 +586,20 @@ Map advancedOptions() {
                 }
             }
         }
+        section(title: "<b>Status switch</b>") {
+            paragraph rawHtml: true, hintHtml("A switch that's on while holiday lights are showing and off when they stop. " +
+                "Use it to pause your own rules for the same lights during a holiday and run them again when it turns off " +
+                "(see Tips: Working with your own rules). Tests don't change it.")
+            input "statusSwitchOn", "bool", title: "Create a Holiday Lights Active switch", defaultValue: false, submitOnChange: true, width: 6
+            if( statusSwitchOn ) {
+                def sd = getChildDevice(statusDni());
+                paragraph rawHtml: true, sd ? messageHtml("success", "pi pi-check-circle", "<b>${sd.displayName}</b> is ready to use in your rules.") :
+                    messageHtml("info", "pi pi-info-circle", "The switch is created when you tap Done."), width: 6
+            }
+        }
         if( stringVars || booleanVars ) {
             section(title: "<b>Hub variables</b>") {
-                paragraph rawHtml: true, hintHtml("Let rules and dashboards see what this app is doing.")
+                paragraph rawHtml: true, hintHtml("For rules that use hub variables. The status switch above does the same job without setting up variables.")
                 if( stringVars ) input "holidayNameVar", "enum", options: stringVars, title: "Current holiday name (string)", width: 6
                 if( booleanVars ) {
                     input "holidayVar", "enum", options: booleanVars, title: "Holiday lights showing (boolean)", width: 6
@@ -871,6 +886,20 @@ private List tipsTopics() {
             "and <b>Other switches</b> or <b>No switches</b>. Lights a holiday doesn't use are left alone.</p>" +
             "<p><b>Switches that power the lights:</b> switches are turned on first. If any were off, the app waits (5 seconds by default, " +
             "set on the main page) so the lights are on before colors are sent. Those switches turn off again when the holiday ends.</p>"],
+        [id: "ownRules", label: "Your own rules", title: "Working with your own rules", group: "Holidays", icon: "pi-sitemap", body:
+            "<p><b>Easiest: let everyday lighting take over.</b> If your lights are normally on from dusk to dawn, set that up in " +
+            "<b>Everyday lighting</b>. A holiday takes priority during its own hours, and when it ends (for example at 11:00 PM) " +
+            "the same lights go straight to everyday lighting until it ends. No rules needed.</p>" +
+            "<p><b>Using your own rules for the same lights?</b> Turn on <b>Advanced &gt; Status switch</b>. " +
+            "<b>Holiday Lights Active</b> is on while holiday lights are showing and turns off when they stop. In your rule:</p>" +
+            "<ul><li><b>Required Expression:</b> Holiday Lights Active is off, so the rule waits during the holiday.</li>" +
+            "<li><b>Triggers:</b> your usual one (like sunset) <b>and</b> Holiday Lights Active turns off. A rule doesn't replay a " +
+            "trigger it missed, so this second trigger is what starts it when the holiday ends.</li>" +
+            "<li><b>Actions:</b> IF the time is between sunset and sunrise, set your lights.</li></ul>" +
+            "<p>Turn off <b>Restore lights</b> (Advanced) so the app doesn't put the lights back at the same moment your rule sets them.</p>" +
+            "<p><b>Prefer hub variables?</b> <b>Advanced &gt; Hub variables &gt; Holiday lights showing</b> does the same as the status switch.</p>" +
+            "<p><b>Lights powered by a smart switch?</b> Turn on <b>These switches power the lights</b> on the main page so everyday " +
+            "lighting keeps them on too.</p>"],
         [id: "restore", label: "Restore lights", title: "Putting lights back afterward", group: "Options", icon: "pi-replay", body:
             "<p>With <b>Restore lights</b> on, each light's on/off, level and color (or color temperature) is saved right before the app first changes it. " +
             "When holiday and everyday lighting are done, the lights go back to that.</p>" +
@@ -1065,6 +1094,7 @@ void updated() {
 	initialize();
     syncLightSlots();
     ensureGateDevice();
+    ensureStatusDevice();
     if( !restoreLights ) state.remove("savedLights");
     beginStateMachine();
 }
@@ -1282,6 +1312,7 @@ private unscheduleLightUpdate() {
 
 private setBooleanVarsForState(holidayActive, illuminationTriggered) {
     setGlobalVar(holidayVar, holidayActive);
+    setHolidayStatus(holidayActive as Boolean);
     setGlobalVar(illuminationTriggeredVar, illuminationTriggered);
 }
 
@@ -1348,6 +1379,7 @@ private triggerIllumination(event = null) {
     illuminationSwitch?.on();
     subscribe(illuminationSwitch, "switch.off", "turnOffIllumination");
 
+    if( powerEveryday && everydayPowerPending() ) return;
     applyIlluminationSettings("triggered");
     otherIlluminationSwitches*.on();
 
@@ -1419,8 +1451,9 @@ private determineNextLightMode(event = null) {
             }
         }
         else if ( isIllumination ) {
-            holidaySwitchesOff();
+            if( !powerEveryday || (state.holidaySwitchOwner != null && state.holidaySwitchOwner != "app") ) holidaySwitchesOff();
             setBooleanVarsForState(false, false);
+            if( powerEveryday && everydayPowerPending() ) return;
             applyIlluminationSettings("untriggered");
         }
         else {
@@ -1438,6 +1471,7 @@ private applyIlluminationSettings(String prefix) {
     def rgbOnlyDevices = devices?.minus(ctDevices) ?: [];
     debug("RGB-only devices: ${rgbOnlyDevices.inspect()}");
     setGlobalVar(holidayVar, false);
+    setHolidayStatus(false);
 
     if( mode == null ) {
         if( prefix == "triggered" ) {
@@ -1577,6 +1611,7 @@ private lightsOff() {
         state.remove("testRestore");
     }
     setGlobalVar(holidayVar, false);
+    setHolidayStatus(false);
 }
 
 // Starts or refreshes the holiday colors (after any power-up wait).
@@ -1611,6 +1646,31 @@ private Boolean holidaySwitchesOn(child) {
         return off as Boolean;
     }
     return false;
+}
+
+// Everyday lighting with power switches: turn them on first, then set the lights once they've powered up.
+private Boolean everydayPowerPending() {
+    state.lightsActive = true;
+    def off = (switchesForHoliday ?: []).findAll{ it.currentValue("switch") != "on" };
+    state.holidaySwitchOwner = "app";
+    if( off ) {
+        off*.on();
+        noteSwitchesOn(off);
+        def wait = (powerUpDelay ?: DEFAULT_POWER_DELAY) as Integer;
+        if( wait > 0 ) {
+            debug("Power switches turned on for everyday lighting; waiting ${wait}s");
+            state.powerUpUntil = now() + wait * 1000;
+            runIn(wait, "everydayPowerReady");
+            return true;
+        }
+        return false;
+    }
+    return state.powerUpUntil && now() < state.powerUpUntil;
+}
+
+void everydayPowerReady() {
+    state.remove("powerUpUntil");
+    determineNextLightMode();
 }
 
 private void noteSwitchesOn(List devs) {
@@ -2359,7 +2419,7 @@ private static LocalDate roshHashanahForYear(int year) {
 
 // #region Light selection, restore and holiday switch
 
-@Field static final String APP_VERSION = "1.0.21";
+@Field static final String APP_VERSION = "1.0.22";
 @Field static final String APP_NAME = "Holiday Lighting Plus";
 @Field static final String DOCS_URL = "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Holiday%20Lighting%20Plus";
 @Field static final String PAYPAL_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US";
@@ -2472,6 +2532,34 @@ private Boolean holidayGateOpen() {
     if( state.test ) return true;
     def gate = holidayGateDevice();
     return gate == null || gate.currentValue("switch") == "on";
+}
+
+private String statusDni() { "holidayStatus-${app.id}" }
+
+private void ensureStatusDevice() {
+    def d = getChildDevice(statusDni());
+    if( !statusSwitchOn ) {
+        if( d ) deleteChildDevice(statusDni());
+        return;
+    }
+    if( d ) return;
+    try {
+        d = addChildDevice("hubitat", "Virtual Switch", statusDni(),
+            [name: "Holiday Lights Active", label: "Holiday Lights Active", isComponent: false]);
+        d.off();
+    }
+    catch( Exception ex ) {
+        error("Couldn't create the Holiday Lights Active switch: ${ex}");
+    }
+}
+
+// Mirrors whether holiday lights are showing; tests leave it alone so they don't trigger other rules.
+private void setHolidayStatus(Boolean on) {
+    if( state.test ) return;
+    def d = getChildDevice(statusDni());
+    if( d && d.currentValue("switch") != (on ? "on" : "off") ) {
+        on ? d.on() : d.off();
+    }
 }
 
 private void ensureGateDevice() {
