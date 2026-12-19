@@ -1,5 +1,5 @@
 /*
-    Holiday Lighting Plus  v1.0.20
+    Holiday Lighting Plus  v1.0.21
     Based on Holiday Lighting by Mike Bishop (https://github.com/MikeBishop/hubitat-holiday)
     Copyright (c) 2022 Mike Bishop. MIT License, see LICENSE in this folder.
     Changes copyright (c) 2026 jdthomas24, same license.
@@ -268,7 +268,8 @@ Map holidayPage(params) {
         section(title: stepTitle(3, "Colors", "Which colors, and how they change")) {
             def picked = (WARM_COLORS + COOL_COLORS).findAll{ hs(id, colorKey(it)) == true };
             def custom = hexList(hs(id, "holidayCustomColors"));
-            def open = state.colorsOpen == true || !colors;
+            if( !colors ) state.colorsOpen = true;     // stays open after the first pick, until Done
+            def open = state.colorsOpen == true;
             if( colors ) {
                 input "toggleColors", "button", width: 2, inputClass: "app-ui-button",
                     title: open ? "<i class='pi pi-check mr-2' aria-hidden='true'></i>Done" :
@@ -2358,7 +2359,7 @@ private static LocalDate roshHashanahForYear(int year) {
 
 // #region Light selection, restore and holiday switch
 
-@Field static final String APP_VERSION = "1.0.20";
+@Field static final String APP_VERSION = "1.0.21";
 @Field static final String APP_NAME = "Holiday Lighting Plus";
 @Field static final String DOCS_URL = "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Holiday%20Lighting%20Plus";
 @Field static final String PAYPAL_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US";

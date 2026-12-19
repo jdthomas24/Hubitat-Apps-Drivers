@@ -1,13 +1,11 @@
-**Release: Holiday Lighting Plus v1.0.20**
-Steps are easier to tell apart.
+**Release: Holiday Lighting Plus v1.0.21**
+The color list stays open while you pick colors.
 
 **Problem:**
-- The steps on a holiday page ran together with nothing between them.
-- The **Update** buttons for **Holiday** and **Also turn on** dropped onto a line of their own.
+- On a holiday with no colors yet, picking the first color closed the color list, so you had to tap Change colors again for each extra color.
 
 **The Fix:**
-- A divider line in the hub's accent color sits above each step and above **Rename or remove**.
-- **Holiday** and **Also turn on** are a little wider, so their Update buttons stay beside them.
+- The color list stays open until you tap **Done**, however many colors you turn on.
 
 **Action needed:**
 - Update through HPM.
