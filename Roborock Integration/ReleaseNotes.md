@@ -1,3 +1,22 @@
+**Release: Roborock Integration v1.1.4**
+New **mission** attribute tells a finished clean from a recharge stop partway through a job.
+
+**Problem:**
+- When a big job stops so the vacuum can recharge, state reads charging and switch goes off, the same as when the job is done. Rules waiting for "done" fired early.
+
+**The Fix:**
+- New **mission** attribute: **in progress** while a job is open (including charging to finish it), **complete** once it actually ends.
+- For a "vacuum done" rule, trigger on mission changing to complete.
+- A job paused and sent to the dock stays in progress until it's resumed or cancelled in the Roborock app.
+- New **Finished or recharging** tip (Tips & Troubleshooting, Using it) and README section, with the status data behind it.
+
+**Action needed:**
+- Update through HPM. No Done needed. mission shows on the next status check.
+
+Thanks to [@mluck](https://community.hubitat.com/u/mluck) for catching the recharge stop in Diagnostics.
+
+---
+
 **Release: Roborock Integration v1.1.3**
 Sign-in now finds your Roborock server for you with a new **Auto** region.
 

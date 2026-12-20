@@ -1,11 +1,11 @@
 # Roborock Integration for Hubitat
 
-> **Status: v1.1.3.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
+> **Status: v1.1.4.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
 
 ## What you get
 
 One device per vacuum with:
-- **Status:** state, battery, error, dock error, current room, clean time, area and percent, fan power, mop mode, mop water mode, consumables
+- **Status:** state, mission (in progress or complete), battery, error, dock error, current room, clean time, area and percent, fan power, mop mode, mop water mode, consumables
 - **Commands:** Vacuum Control (Start, Pause, Resume, Dock), Dock Control (empty the bin, wash the mop), clean selected rooms (with optional mop water level), run a Roborock scene, raw commands
 - **Connection:** healthStatus, IP and the local protocol in use
 
@@ -69,6 +69,16 @@ A job started from the Roborock app or a schedule shows up within the docked pol
 **error** and **dockError** use Roborock's own wording (code list from python-roborock, the library behind Home Assistant's integration). For alerts, trigger a rule on **error** changing to anything but *no error*, rather than on one message. Unknown codes show as *error* plus the number.
 
 **switch** is on while the vacuum is working (cleaning, returning, washing or emptying at the dock) and off when it's docked, paused or idle. **Refresh** checks right away and logs one line, for example "Refreshed, no changes".
+
+### Finished or recharging
+
+On a big job the vacuum can dock to recharge and then finish. While it charges, **state** reads *charging* and **switch** is off, the same as after a finished clean. **mission** tells them apart:
+- **in progress:** a job is open, including charging partway through it or washing the mop mid-job
+- **complete:** no job open; it changes once, when the job actually ends
+
+For a "vacuum done" rule, trigger on **mission** changing to *complete*. For a recharge stop, use state *charging* while mission is *in progress*. A job paused and sent to the dock stays *in progress* until it's resumed or cancelled in the Roborock app.
+
+Behind it is the vacuum's `in_cleaning` status field. A Qrevo MaxV charging partway through a 3-hour job reported `state 8` (charging), `in_cleaning 1` and `clean_percent 76`; after a finished clean `in_cleaning` reads 0. Home Assistant's Roborock library reads the same field.
 
 ## Rooms and scenes
 

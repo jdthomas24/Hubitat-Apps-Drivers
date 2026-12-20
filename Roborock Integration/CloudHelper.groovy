@@ -14,6 +14,7 @@
      -1.1.1: version bump only.
      -1.1.2: version bump only.
      -1.1.3: version bump only (Auto region is in the app).
+     -1.1.4: version bump only (mission attribute is in the vacuum driver).
 */
 
 import groovy.transform.Field
@@ -23,7 +24,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.3"
+@Field static final String VERSION = "1.1.4"
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
 @Field static final int TIMEOUT_SEC = 30
 @Field static final Map run = new java.util.concurrent.ConcurrentHashMap()   // per device: [duid, id, key, topicIn, topicOut]

@@ -14,7 +14,7 @@
      -Attribute names follow bloodtick's Roborock driver; command names differ (see README). Start, Pause, Resume
       and Dock share the Vacuum Control dropdown (0.2.4); on/off still start and dock. Scenes run through the app.
      -switch and the 20 s poll follow the state code, not in_cleaning: some models (Qrevo MaxV) keep in_cleaning 1
-      while docked with no job (0.2.4).
+      while docked with a job left open (0.2.4).
      -Clean area is "cleanArea (sq ft)" or "cleanArea (sq m)" (the device page shows no units, so it's in the name):
       the Area unit preference, else the hub's temperature scale (°C gives sq m). The other name is deleted (0.2.5).
      -The local key is kept in memory only (from the app); state.keyFp is a short fingerprint to spot a change.
@@ -53,6 +53,9 @@
      -1.1.1: Number of buttons setting explained on the device page (see the Buttons tip).
      -1.1.2: Vacuum Scene accepts a scene name or ID (the app resolves names).
      -1.1.3: version bump only (Auto region is in the app).
+     -1.1.4: mission (in progress / complete) follows in_cleaning, which stays set through a mid-job recharge
+      or mop wash and drops to 0 when the job ends (Qrevo MaxV diagnostics, mluck). A job paused and left on the
+      dock stays in progress until resumed or cancelled.
 */
 
 import groovy.transform.Field
@@ -61,7 +64,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.3"
+@Field static final String VERSION = "1.1.4"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
@@ -135,6 +138,7 @@ metadata {
         attribute "dockError", "enum", dockErrorCodes.values().collect{ it.toLowerCase() }
         attribute "name", "string"
         attribute "state", "enum", stateCodes.values().collect{ it.toLowerCase() }
+        attribute "mission", "enum", ["in progress", "complete"]
         attribute "error", "string"   // string: the full list is over the hub's 1,024-character enum limit
         attribute "fanPower", "enum", fanPowerCodes.values().collect{ it.toLowerCase() }
         attribute "cleanTime (min)", "number"
@@ -555,10 +559,12 @@ private void handleRpc(Map r) {
 private void processStatus(Map r) {
     int st = (r.state ?: 0) as int
     if (st == 8 && ((r.battery ?: 0) as int) == 100) st = 100
-    // By state code: some models keep in_cleaning set while docked with no job.
+    // By state code: in_cleaning stays set while docked with a job open (mission covers that).
     boolean working = (st in ACTIVE_STATES) || ((r.is_locating ?: 0) as int) != 0 || ((r.is_exploring ?: 0) as int) != 0
     sendIf("switch", working ? "on" : "off")
     sendIf("state", (stateCodes[st] ?: st.toString()).toLowerCase(), "state is ${stateCodes[st] ?: st}")
+    // in_cleaning stays set through a recharge or mop wash mid-job, so it marks the job, not the motion.
+    if (r.in_cleaning != null) sendIf("mission", ((r.in_cleaning as int) != 0) ? "in progress" : "complete")
     if (r.battery != null) sendIf("battery", r.battery as int, null, "%")
     if (r.error_code != null) {
         int e = r.error_code as int
@@ -682,7 +688,7 @@ private boolean sendIf(String name, value, String desc = null, String unit = nul
     Map e = [name: name, value: value, descriptionText: desc ?: "${device.displayName} ${name} is ${value}"]
     if (unit) e.unit = unit
     sendEvent(e)
-    if (name in ["state", "switch", "healthStatus", "error", "dockError"]) logN e.descriptionText
+    if (name in ["state", "switch", "mission", "healthStatus", "error", "dockError"]) logN e.descriptionText
     if (settings.tileEnable && name != "tile" && name in TILE_INPUTS) scheduleTile()
     return true
 }

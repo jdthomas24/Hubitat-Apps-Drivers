@@ -38,6 +38,7 @@
      -1.1.3: Region "Auto" (the new default) asks each Roborock server (US, EU, CN, RU) in turn for the account and
       keeps the first that knows it. A picked region is tried first, then the others. The server found shows
       under the email once signed in. Lookup is redone when the email or Region changes.
+     -1.1.4: Finished or recharging tip (mission attribute, with the in_cleaning data behind it).
 */
 
 import groovy.transform.Field
@@ -47,7 +48,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.1.3"
+@Field static final String APP_VERSION = "1.1.4"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
@@ -864,7 +865,8 @@ private List tipsTopics() {
                 "<p>Tap <b>Done</b>. Each vacuum gets a device and should show <b>healthStatus online</b> within a few seconds.</p>"],
         [id: "updates", label: "Status updates", title: "How status stays up to date", group: "Getting started", icon: "pi-refresh",
             body: "<p>The vacuum doesn't send updates on its own, so the driver checks it: every 20 seconds while it's cleaning, returning or busy at the dock, every 1, 2 or 5 minutes while docked (the <b>Docked poll</b> setting), and 3 seconds after any command.</p>" +
-                "<p><b>switch</b> is on while the vacuum is working (cleaning, returning, washing or emptying at the dock) and off when it's docked, paused or idle.</p>" +
+                "<p><b>switch</b> is on while the vacuum is working (cleaning, returning, washing or emptying at the dock) and off when it's docked, paused or idle. " +
+                "To know when a whole job is done, including one that stops to recharge, use <b>mission</b> (see Finished or recharging).</p>" +
                 "<p>Clean area shows as <b>cleanArea (sq ft)</b> or <b>cleanArea (sq m)</b>. The <b>Area unit</b> preference on the vacuum device follows the hub (Celsius: square meters) unless you pick one. Changing it renames the attribute, so update any rules that use it.</p>" +
                 "<p><b>Refresh</b> checks the vacuum now and logs one line (Log level Normal): <i>Refreshed, no changes</i> or how many values changed.</p>" +
                 "<p>The vacuum closes its connection now and then. The driver reconnects within seconds and only shows offline if it stays down for 90 seconds.</p>"],
@@ -884,6 +886,17 @@ private List tipsTopics() {
                 "<p><b>Multi-level homes:</b> room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app, then Rescan, to see the other floor's rooms.</p>" +
                 "<p><b>mopMode</b> and <b>mopWaterMode</b> show the vacuum's saved settings. A one-time choice in the Roborock app (like a Deep+ route for one run) isn't saved, so it won't show here. " +
                 "Vacuums with a water flow slider (like the Saros) also show the slider number in <b>mopWaterLevel</b>.</p>"],
+        [id: "mission", label: "Finished or recharging", title: "Telling a finished clean from a recharge stop", group: "Using it", icon: "pi-flag",
+            body: "<p>On a big job the vacuum can head back to the dock to recharge, then pick up where it left off. While it charges, <b>state</b> reads <i>charging</i> and <b>switch</b> is off, " +
+                "exactly as after a finished clean. <b>mission</b> tells the two apart:</p>",
+            checklist: [
+                [title: "in progress", detail: "A job is open: cleaning, returning, washing the mop mid-job, or <b>charging to finish the job</b>."],
+                [title: "complete", detail: "No job open. It changes to complete once, when the job actually ends."],
+                [title: "For a \"vacuum done\" rule", detail: "Trigger on <b>mission</b> changing to <i>complete</i>, not on state or switch. To catch a recharge stop, use state <i>charging</i> while mission is <i>in progress</i>."],
+                [title: "Paused and sent to the dock?", detail: "The job stays open, so mission stays <i>in progress</i> until you resume it or cancel it in the Roborock app."]
+            ],
+            warning: "<b>Where this comes from:</b> the vacuum reports <code>in_cleaning</code> with its status. A Qrevo MaxV charging partway through a 3-hour job reported <code>state 8</code> (charging) with <code>in_cleaning 1</code> and <code>clean_percent 76</code>; " +
+                "after a finished clean, <code>in_cleaning</code> reads 0. Home Assistant's Roborock library reads the same field. Diagnostics shows it in the raw get_status reply if yours behaves differently."],
         [id: "tile", label: "Dashboard tile", title: "Showing a vacuum's health on a dashboard", group: "Using it", icon: "pi-desktop",
             body: "<p>Each vacuum can build a small health card in its <b>tile</b> attribute: status and battery, online or offline, any vacuum or dock error, the current or last clean, " +
                 "and cleaning progress while it runs, or filter and brush life while docked. It's off by default.</p>",
