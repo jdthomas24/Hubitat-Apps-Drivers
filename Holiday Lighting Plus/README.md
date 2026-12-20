@@ -92,7 +92,7 @@ Select Actions to Run
    Switches turn on before colors are sent. If a switch was off, the app waits (5 seconds by default, set on the main page) so lights it powers are ready.
 4. **Everyday lighting** and **Advanced** are optional.
 
-The status card at the top of the main page shows what's showing, what's next, or what's still missing. **Tips & Troubleshooting** in the app covers the details.
+The status card at the top of the main page shows what's showing, what's next, or what's still missing. **Setup guide** and **Tips & Troubleshooting** on the main page cover the same steps and more, right in the app.
 
 If two holidays overlap, the shorter one wins (Christmas Day beats the Christmas season). Single-day holidays can also show the evening before (like Christmas Eve), off by default.
 

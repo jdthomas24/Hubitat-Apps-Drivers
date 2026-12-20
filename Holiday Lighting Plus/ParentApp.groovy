@@ -1,5 +1,5 @@
 /*
-    Holiday Lighting Plus  v1.0.23
+    Holiday Lighting Plus  v1.1.0
     Based on Holiday Lighting by Mike Bishop (https://github.com/MikeBishop/hubitat-holiday)
     Copyright (c) 2022 Mike Bishop. MIT License, see LICENSE in this folder.
     Changes copyright (c) 2026 jdthomas24, same license.
@@ -149,7 +149,8 @@ Map mainPage() {
         section(title: "<b>Help & Support</b>", sectionClass: "app-ui-links hlp-support") {
             href name: "tips", title: "<i class='pi pi-info-circle' aria-hidden='true'></i>Tips & Troubleshooting",
                 page: "tipsPage", description: "How it works and what to check", width: 4, style: "margin:8px;"
-            paragraph rawHtml: true, supportLinkHtml(DOCS_URL, "pi pi-book", "Setup guide", "README on GitHub"), width: 4
+            href name: "tipsSetup", title: "<i class='pi pi-book' aria-hidden='true'></i>Setup guide",
+                page: "tipsPage", params: [topic: "setup"], description: "Step by step, right here", width: 4, style: "margin:8px;"
             paragraph rawHtml: true, supportLinkHtml(PAYPAL_URL, "fa-solid fa-mug-hot", "Buy Me a Coffee", "Support development"), width: 4
         }
         section {
@@ -861,13 +862,20 @@ private List tipsTopics() {
             "<b>Everyday lighting</b> takes over, or the lights turn off (or go back to how they were, with Restore on).</p>" +
             "<p>If two holidays overlap, the <b>shorter one wins</b>, so a Christmas Day holiday beats a Christmas season that runs all December.</p>"],
         [id: "setup", label: "First setup", title: "Getting set up", group: "Getting started", icon: "pi-list", body:
-            "<ul><li>Pick your <b>RGB lights</b> on the main page and tap <b>Done</b> once.</li>" +
-            "<li>Open <b>Holiday schedule</b> and set when holiday lights show, for example Sunset to 11:00 PM.</li>" +
-            "<li>Tap <b>Add a holiday</b> and pick one from the list, or add a whole list (United States, Seasons, Christian, Jewish) from Holiday schedule.</li>" +
-            "<li>In a holiday, use <b>Test</b> to see its colors on the lights for 60 seconds.</li>" +
-            "<li>Don't need one this year? Turn off <b>Use this holiday</b> at the top of its page. It keeps its settings and moves to the collapsed " +
-            "<b>Turned off</b> group. <b>Holiday schedule</b> can turn several off or on at once.</li>" +
-            "<li>To remove one, open it and tap <b>Remove this holiday</b> at the bottom. To remove several, use <b>Remove holidays</b> in Holiday schedule.</li></ul>"],
+            "<ol><li><b>Lights:</b> pick your RGB lights on the main page, plus any switches or plugs that power them. Tap <b>Done</b> once so the app is saved.</li>" +
+            "<li><b>Add a holiday:</b> tap <b>Add a holiday</b> on the main page and pick one of the 31 built-in holidays (dates worked out every year) or your own date. " +
+            "To add a whole list at once (United States, Seasons, Christian, Jewish), use <b>Holiday schedule</b>. Holidays added from a list start turned off.</li>" +
+            "<li><b>Set up the holiday</b>, one page in five steps:" +
+            "<ul><li><b>1. Which holiday:</b> built-in or your own date.</li>" +
+            "<li><b>2. When it shows:</b> its From and Until times (Sunset to 11:00 PM to start).</li>" +
+            "<li><b>3. Colors:</b> tap <b>Change colors</b>, pick colors, then <b>Done</b>. Choose how they change and how long each blend takes.</li>" +
+            "<li><b>4. Lights &amp; switches:</b> all lights or some, and the app's switches, other ones, or none.</li>" +
+            "<li><b>5. Try it:</b> <b>Test</b> shows it on your lights for 60 seconds, then puts them back.</li></ul></li>" +
+            "<li><b>Optional:</b> <b>Everyday lighting</b> for normal lighting outside holidays, and <b>Advanced</b> for restore lights, a holiday switch, " +
+            "and the Holiday Lights Active switch for your own rules.</li></ol>" +
+            "<p>The status card at the top of the main page shows what's showing, what's next, or what's still missing.</p>" +
+            "<p><b>Don't need a holiday this year?</b> Turn off <b>Use this holiday</b> at the top of its page. It keeps its settings and moves to the collapsed " +
+            "<b>Turned off</b> group. <b>Holiday schedule</b> can turn several off or on at once, and <b>Remove this holiday</b> is at the bottom of each holiday.</p>"],
         [id: "schedule", label: "Holiday schedule", title: "When holiday lights show", group: "Holidays", icon: "pi-clock", body:
             "<p>Each holiday has its own <b>From</b> and <b>Until</b> in step 2, like Christmas morning 8:00 to 10:00 AM. " +
             "Use sunrise or sunset with an offset (for example Sunset -15 minutes), or a set time.</p>" +
@@ -2478,9 +2486,8 @@ private static LocalDate roshHashanahForYear(int year) {
 
 // #region Light selection, restore and holiday switch
 
-@Field static final String APP_VERSION = "1.0.23";
+@Field static final String APP_VERSION = "1.1.0";
 @Field static final String APP_NAME = "Holiday Lighting Plus";
-@Field static final String DOCS_URL = "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Holiday%20Lighting%20Plus";
 @Field static final String PAYPAL_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US";
 @Field static final String GATE_NONE = "none";
 @Field static final String DEFAULT_FREQ = "5";

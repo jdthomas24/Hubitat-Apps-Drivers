@@ -1,3 +1,22 @@
+**Release: Holiday Lighting Plus v1.1.0**
+First public beta, with the setup guide built into the app.
+
+**Problem:**
+- The Setup guide link on the main page opened the README on GitHub, taking people out of the app.
+- The Getting set up tip still described setting times in Holiday schedule, from before each holiday had its own times.
+
+**The Fix:**
+- **Setup guide** on the main page now opens the in-app Getting set up page.
+- Getting set up is rewritten to match the app today: lights, adding a holiday, the five holiday steps, and the optional pages.
+- Includes everything from 1.0.23: the Holidays and your own rules guide and Holiday Lights Active turning off after the holiday lights.
+
+**Action needed:**
+- HPM users: update through HPM.
+
+Thanks to the testers who helped shape this version.
+
+---
+
 **Release: Holiday Lighting Plus v1.0.23**
 A step-by-step guide for sharing lights with your own Room Lighting or Rule Machine automations, and a fix to the Rule Machine advice from 1.0.22.
 
