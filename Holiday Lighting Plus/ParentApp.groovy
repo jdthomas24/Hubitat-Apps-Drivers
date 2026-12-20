@@ -1,5 +1,5 @@
 /*
-    Holiday Lighting Plus  v1.1.0
+    Holiday Lighting Plus  v1.1.1
     Based on Holiday Lighting by Mike Bishop (https://github.com/MikeBishop/hubitat-holiday)
     Copyright (c) 2022 Mike Bishop. MIT License, see LICENSE in this folder.
     Changes copyright (c) 2026 jdthomas24, same license.
@@ -2486,7 +2486,7 @@ private static LocalDate roshHashanahForYear(int year) {
 
 // #region Light selection, restore and holiday switch
 
-@Field static final String APP_VERSION = "1.1.0";
+@Field static final String APP_VERSION = "1.1.1";
 @Field static final String APP_NAME = "Holiday Lighting Plus";
 @Field static final String PAYPAL_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US";
 @Field static final String GATE_NONE = "none";

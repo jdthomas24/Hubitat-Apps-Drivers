@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Holiday%2
 https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Holiday%20Lighting%20Plus/ParentApp.groovy
 ```
 
-`HolidayApp.groovy` is only needed when updating from v1.0.7 or earlier, where each holiday was its own app. Opening the app once moves those holidays inside it.
+`HolidayApp.groovy` is only needed when updating from v1.0.7 or earlier, where each holiday was its own app, and HPM no longer installs it. If you're on v1.0.7 or earlier, you already have it; opening the app once moves those holidays inside it.
 
 
 ## Holidays and your own rules

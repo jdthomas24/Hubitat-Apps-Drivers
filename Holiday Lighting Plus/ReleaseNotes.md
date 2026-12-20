@@ -1,3 +1,20 @@
+**Release: Holiday Lighting Plus v1.1.1**
+HPM Match Up now finds Holiday Lighting Plus when it was installed by hand.
+
+**Problem:**
+- HPM listed the old per-holiday app (Holiday Lighting Plus - Holiday) as required. Anyone who installed the app by hand from v1.0.8 on doesn't have it, so Match Up couldn't find the package.
+- New HPM installs also got that old app, which isn't used anymore.
+
+**The Fix:**
+- The old per-holiday app is removed from the HPM package. New installs get only Holiday Lighting Plus.
+- HolidayApp.groovy stays in the GitHub folder for anyone updating from v1.0.7 or earlier, who already has it installed.
+
+**Action needed:**
+- Installed by hand: in HPM, run **Match Up** and pick Holiday Lighting Plus. Your holidays and settings stay as they are.
+- HPM users: update through HPM.
+
+---
+
 **Release: Holiday Lighting Plus v1.1.0**
 First public beta, with the setup guide built into the app.
 
