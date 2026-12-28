@@ -39,6 +39,11 @@
      -Errors: opt-in (app's Error descriptions, off by default, 1.0.0). When on, a new code fetches HMS/<module>.json
       from this integration's GitHub folder (ha-bambulab's English list, MIT) and keeps only that line in memory, for
       errorText, the log and a Wiki link; refetched quietly after a reboot. When off, nothing is fetched: codes only.
+     -Severity (1.0.3): HMS codes with 0003 in the third block are info only: logged at info as "printer notice", still in
+      errorCodes and errorCount (some matter, like possible spaghetti). Codes with no text say so. Table rows can carry
+      per-model text (4th item) since some codes mean different things by model.
+     -Runout (1.0.3): firmware can pause with no stage, so stage and pauseType also use RUNOUT codes (a new spool is
+      needed). An AMS auto switch to a matching spool only sends 0003 notices and never pauses.
      -Door-open HMS notices (0.2.6) are left out of the errors: door covers them.
      -door from print.stat bit 0x00800000; firmwareUpdate from upgrade_state; external spools from vir_slot
       254/255 (or vt_tray), shown once loaded.
@@ -130,8 +135,8 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.0.2"
-@Field static final String COMM_LINK   = "https://community.hubitat.com/"
+@Field static final String VERSION     = "1.0.3"
+@Field static final String COMM_LINK   = "https://community.hubitat.com/t/168025"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
 @Field static final List BACKOFF       = [5, 15, 30, 60, 120, 300]
@@ -160,10 +165,13 @@ import groovy.transform.Field
 @Field static final Long DEV_MODE_PE    = 84033543L
 @Field static final List REFUSED_HMS    = ["0500050000010007"]   // MQTT command verification failed (unsigned)
 @Field static final List DOOR_HMS       = ["0300960000030001"]   // front door open: the door attribute covers it
+// Filament ran out and the printer needs a new spool. 0300_8011 is a wrong build plate, so "ends in 8011" isn't enough.
+@Field static final String RUNOUT = /(07|12|18)0[0-7](2[0-3]000002000[15]|700000020007|80(11|1A))|2A..(2[0-8]000002000[15]|7[0-8]0000020007|80(11|1A))|(07|18)F.(20000002000[15]|700000020007|80(11|1A))|12FF(200000020001|8011)|03008004|03008015/
 @Field static final Long DOOR_BIT       = 0x00800000L
 @Field static final String HMS_URL      = "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Bambu%20Lab%20Integration/HMS/"
 @Field static final String WIKI         = "https://wiki.bambulab.com"
 @Field static final String WIKI_HOME    = "https://wiki.bambulab.com/en/hms/home"
+@Field static final String WIKI_ERR     = "https://wiki.bambulab.com/en/hms/error-code"
 @Field static final String T_LEFT      = "timeRemaining (min)"
 @Field static final String T_ELAPSED   = "elapsedTime (min)"
 @Field static final String WIFI        = "wifiSignal (dBm)"
@@ -808,10 +816,13 @@ private void render() {
     mem().ps = ps
     boolean active = ps in ACTIVE
     Integer stg = toInt(r.stg_cur)
-    report("stage", active ? (stg && stg != 255 && stg > 0 ? (STAGES[stg] ?: "Stage ${stg}") : (ps == "Printing" ? "Printing" : ps)) : ps)
+    boolean known = stg != null && stg > 0 && stg != 255
+    boolean ranOut = ps == "Paused" && !known && runout(r)
+    report("stage", ranOut ? STAGES[6] : active ? (stg && stg != 255 && stg > 0 ? (STAGES[stg] ?: "Stage ${stg}") : (ps == "Printing" ? "Printing" : ps)) : ps)
     // pauseType: planned (pause in the print file, stg 5/30), user (app or screen, 16), problem (any other), none.
     if (ps != "Paused") report("pauseType", "none")
-    else if (stg != null && stg > 0 && stg != 255) report("pauseType", stg in [5, 30] ? "planned" : stg == 16 ? "user" : "problem")
+    else if (ranOut) report("pauseType", "problem")
+    else if (known) report("pauseType", stg in [5, 30] ? "planned" : stg == 16 ? "user" : "problem")
     // The printer keeps the last job's numbers. Progress stays at 100 on Finished; Idle reads 0.
     if (r.containsKey("mc_percent")) {
         int pct = ps == "Idle" ? 0 : (toInt(r.mc_percent) ?: 0)
@@ -943,6 +954,16 @@ private void temp(String name, c, BigDecimal step) {
     report(name, toScale(v).setScale(1, java.math.RoundingMode.HALF_UP), "°${unitScale()}", step)
 }
 
+// Any current code that means a new spool is needed.
+private boolean runout(Map r) {
+    List hex = r.hms instanceof List ? (r.hms as List).collect { h ->
+        Long a = toLong(h.attr), c = toLong(h.code)
+        a != null && c != null ? String.format("%08X%08X", a, c) : "" } : []
+    Long pe = toLong(r.print_error)
+    if (pe) hex << String.format("%08X", pe)
+    return hex.any { it ==~ RUNOUT }
+}
+
 // HMS list -> count and codes (HMS_AAAA_BBBB_CCCC_DDDD, Bambu's wiki format); print_error as a fallback.
 // A refused unsigned command is not a printer fault, so it's left out.
 private void errors(Map r) {
@@ -996,24 +1017,34 @@ private Map hmsCache() {
 // Log one new code: with its text if known, else after the lookup.
 private void announce(String code) {
     Map hit = hmsCache()[code] as Map
-    if (hit?.t) { logE "printer error ${code}: ${hit.t} ${hit.u}"; return }
-    if (!hmsLookup(code)) logE "printer error ${code}. Look it up: ${WIKI_HOME}" +
-        (hmsAllowed() ? "" : " (turn on Error descriptions in the app for plain-English text)")
+    if (hit?.t) { logCode(code, ": ${hit.t} ${hit.u}"); return }
+    if (!hmsLookup(code)) logCode(code, ". Look it up: ${lookupPage(code)}" +
+        (hmsAllowed() ? "" : " (turn on Error descriptions in the app for plain-English text)"))
 }
+
+// Info-only codes (HMS severity 0003) are notices, shown at every log level like errors.
+private boolean isNotice(String code) { code.startsWith("HMS_") && code.split("_")[3] == "0003" }
+
+private void logCode(String code, String rest) {
+    if (isNotice(code)) slog("info", "printer notice ${code}${rest}")
+    else logE "printer error ${code}${rest}"
+}
+
+private String lookupPage(String code) { code.startsWith("ERR_") ? WIKI_ERR : WIKI_HOME }
 
 private void errorText(List codes) {
     Map c = hmsCache()
     codes.each { if (!(c[it] as Map)?.t) hmsLookup(it as String, true) }
-    String t = codes.collect { (c[it] as Map)?.t ?: it }.join(" | ")
+    String t = codes.collect { Map h = c[it] as Map; h?.none ? "${h.t} (${it})" : h?.t ?: it }.join(" | ")
     report("errorText", t ?: "none")
 }
 
-// For the app's card: [code, text, link] per current error.
+// For the app's card: [code, text, link, notice] per current error.
 List getErrorDetails() {
     String e = device.currentValue("errorCodes") ?: "none"
     if (e == "none") return []
     Map c = hmsCache()
-    return e.split(", ").collect { String k -> Map h = c[k] as Map; [k, h?.t ?: "", h?.u ?: WIKI_HOME] }
+    return e.split(", ").collect { String k -> Map h = c[k] as Map; [k, h?.t ?: "", h?.u ?: lookupPage(k), isNotice(k)] }
 }
 
 private String hexOf(String code) { code.replaceAll(/^(HMS|ERR)_/, "").replace("_", "") }
@@ -1051,39 +1082,54 @@ def hmsFetched(resp, Map data) {
         if (resp.status == 200) {
             def tbl = new JsonSlurper().parseText(resp.data as String)
             if (tbl instanceof Map) hit = hmsFind(tbl as Map, hexOf(code))
-        } else logF "no error text for ${code} (HTTP ${resp.status})"
+            if (!hit) hit = noText(code)
+        } else if (resp.status == 404) hit = noText(code)
+        else logF "no error text for ${code} (HTTP ${resp.status})"
     } catch (e) { logF "error text lookup failed: ${e.message}" }
     boolean quiet = data?.quiet == true
-    if (!hit) { if (!quiet) logE "printer error ${code}. Look it up: ${WIKI_HOME}"; return }
+    if (!hit) { if (!quiet) logCode(code, ". Look it up: ${lookupPage(code)}"); return }
     Map c = hmsCache()
     c[code] = hit
     while (c.size() > 40) c.remove(c.keySet().iterator().next())
-    if (!quiet) logE "printer error ${code}: ${hit.t} ${hit.u}"
+    if (!quiet) logCode(code, ": ${hit.t} ${hit.u}")
     String e = device.currentValue("errorCodes") ?: "none"
     if (e != "none") errorText(e.split(", ").toList())   // "none" is already set by errors(); a second one raced it
 }
 
-// Table rows: [text, wiki, h2 wiki]. A wiki value is a model folder (x1, h2), "folder|-" for dashed codes,
+// Bambu lists some codes with no text: say so, with the severity.
+private Map noText(String code) {
+    return [t: isNotice(code) ? "Info only, no description from Bambu" : "No description from Bambu", u: lookupPage(code), none: true]
+}
+
+// Table rows: [text, wiki, h2 wiki, {"MODEL,MODEL": text}]. A wiki value is a model folder (x1, h2), "folder|-" for dashed codes,
 // or a full path. AMS units B to H share unit A's row with the letter changed.
 private Map hmsFind(Map tbl, String hex) {
     List v = tbl[hex] as List
     String base = hex
-    String text = v ? v[0] as String : null
+    String text = v ? modelText(v) : null
     if (!v && hex.length() == 16 && AMS_FAMILY.containsKey(hex.take(2)) && hex[2..3] != "00") {
         base = hex.take(2) + "00" + hex.substring(4)
         v = tbl[base] as List
         if (v) {
             String label = AMS_FAMILY[hex.take(2)] as String
             int unit = Integer.parseInt(hex[2..3], 16)
-            text = (v[0] as String).replaceFirst(label + "A", label + ((char) (65 + unit)).toString())
+            text = modelText(v)?.replaceFirst(label + "A", label + ((char) (65 + unit)).toString())
         }
     }
     if (!v || !text) return null
     return [t: text, u: wikiUrl(base, v)]
 }
 
+// This model's own wording if the row has one. H2D Pro falls back to H2D.
+private String modelText(List v) {
+    Map own = v.size() > 3 && v[3] instanceof Map ? v[3] as Map : [:]
+    String md = (device.currentValue("model") ?: "").toString().toUpperCase().replace(" ", "")
+    def pick = { String k -> own.find { it.key.toString().split(",").contains(k) }?.value }
+    return (pick(md) ?: (md == "H2DPRO" ? pick("H2D") : null) ?: v[0]) as String
+}
+
 private String wikiUrl(String hex, List v) {
-    if (hex.length() != 16) return WIKI_HOME
+    if (hex.length() != 16) return WIKI_ERR
     boolean h2 = (device.currentValue("model") ?: "").toString().startsWith("H2")
     String seg = (h2 && v.size() > 2 && v[2]) ? v[2] as String : (v.size() > 1 ? v[1] as String : "")
     if (!seg) return WIKI_HOME
@@ -1339,7 +1385,10 @@ private String tileHtml(int fileMax, int errMax) {
     int errs = (cv("errorCount") ?: 0) as int
     if (errs > 0) {
         String et = cv("errorText")
-        t << "<div style='color:#ff6b6b'>&#9888; " + (errMax > 0 && et && et != "none" ? short_(et, errMax) : "${errs} error${errs == 1 ? '' : 's'}") + "</div>"
+        boolean info = (cv("errorCodes") ?: "").toString().split(", ").every { isNotice(it) }
+        String word = info ? "notice" : "error"
+        t << "<div style='color:${info ? '#9ecbff' : '#ff6b6b'}'>${info ? '&#8505;' : '&#9888;'} " +
+            (errMax > 0 && et && et != "none" ? short_(et, errMax) : "${errs} ${word}${errs == 1 ? '' : 's'}") + "</div>"
     }
     return "<div style='height:100%;box-sizing:border-box;padding:4%;container-type:inline-size;background:#1a1a2e;border-radius:10px'>" +
         "<div style='height:100%;font:4.6cqw/1.35 sans-serif;color:#ddd;text-align:left;text-shadow:none;" +

@@ -1,3 +1,34 @@
+**Release: Bambu Lab Integration v1.0.3**
+Clearer filament runouts, info-only notices no longer logged as errors, and a much bigger error code list.
+
+**Problem:**
+- When a print stopped because filament ran out, some firmware (seen on the H2D) only reported a pause. **stage** said Paused instead of Paused: filament runout, and **pauseType** didn't change to problem.
+- Info-only codes were logged as printer errors, like the AMS switching to a matching spool on its own.
+- Codes Bambu publishes with no text looked like something was missing.
+- ERR codes linked to the wrong Bambu Lab Wiki page.
+- The error code list was missing newer codes, and some codes mean different things on different models.
+- Find printers showed raw codes, like N7, for newer models.
+
+**The Fix:**
+- **stage** shows **Paused: filament runout** whenever the print stops and needs a new spool, and **pauseType** shows problem. If AMS auto refill switches to a matching spool, the print keeps going and stage doesn't change, so "stage becomes Paused: filament runout" is a clean trigger for an alert.
+- Info-only codes are logged as **printer notice**, and the card and tile show them without the warning color. They still count in errorCodes and errorCount, so existing rules work the same.
+- Codes with no text say **No description from Bambu**, or **Info only, no description from Bambu**.
+- ERR codes link to Bambu's error code page.
+- Error descriptions: about twice as many codes, with your model's own wording where Bambu has one. It's still off by default.
+- Find printers shows names for the P2S, X2D, A2L, H2C, H2D Pro, H3C and P3C.
+- Supported models: P1S confirmed by a user, and the newer models and tool changers added as not tested yet.
+- The Community links open this integration's thread.
+
+**Testers wanted:**
+If you have a model that isn't marked tested, tap **Diagnostics** on the printer device and post the report in the forum thread, even if everything works. Tool changer reports (H2C, H3C, P3C) help the most.
+
+**Action needed:**
+- Update through HPM. No Done needed.
+
+Thanks to @mluck for confirming the P1S. Error text comes from the ha-bambulab project (MIT license).
+
+---
+
 **Release: Bambu Lab Integration v1.0.2**
 Includes 1.0.1, which wasn't released on its own.
 Fixes P1 and A1 printers stuck on Reconnecting, and makes the app clearer and easier to use.

@@ -45,13 +45,14 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Bambu Lab Integration"
-@Field static final String APP_VERSION   = "1.0.2"
-@Field static final String COMMUNITY_URL = "https://community.hubitat.com/"
+@Field static final String APP_VERSION   = "1.0.3"
+@Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/168025"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
 @Field static final String SSDP_ST       = "urn:bambulab-com:device:3dprinter:1"
 @Field static final Map MODEL_NAMES      = ["3DPrinter-X1-Carbon": "X1 Carbon", "3DPrinter-X1": "X1", "BL-P001": "X1 Carbon", "BL-P002": "X1",
-                                            "C11": "P1P", "C12": "P1S", "C13": "X1E", "N1": "A1 mini", "N2S": "A1", "O1D": "H2D", "O1S": "H2S"]
+                                            "C11": "P1P", "C12": "P1S", "C13": "X1E", "N1": "A1 mini", "N2S": "A1", "O1D": "H2D", "O1S": "H2S",
+                                            "O1E": "H2D Pro", "O1C": "H2C", "O1C2": "H2C", "N7": "P2S", "N6": "X2D", "N9": "A2L", "N10": "H3C", "N11": "P3C"]
 @Field static final Map CODE_SOURCES      = [hand: "Enter by hand (read from each printer)", cloud: "Sign in with Bambu (fills them in for you)"]
 @Field static final String BBL_LOGIN    = "https://api.bambulab.com/v1/user-service/user/login"
 @Field static final String BBL_EMAIL    = "https://api.bambulab.com/v1/user-service/user/sendemail/code"
@@ -292,7 +293,8 @@ private String printerCardHtml(int i, dev) {
         List det = []
         try { det = dev.getErrorDetails() ?: [] } catch (e) { }
         if (det) det.each { d ->
-            c << "<div class='hub-text-warning' style='margin-top:4px;font-size:0.85em'>&#9888; ${d[1] ? esc(d[1]) + ' ' : ''}" +
+            boolean info = d.size() > 3 && d[3]
+            c << "<div class='${info ? 'text-color-secondary' : 'hub-text-warning'}' style='margin-top:4px;font-size:0.85em'>${info ? '&#8505;' : '&#9888;'} ${d[1] ? esc(d[1]) + ' ' : ''}" +
                 "<a href='${esc(d[2])}' target='_blank' class='bb-link'>${esc(d[0])}<i class='fa-regular fa-external-link' style='margin-left:4px;font-size:0.8em'></i></a></div>"
         }
         else c << "<div class='hub-text-warning' style='margin-top:4px;font-size:0.85em'>&#9888; ${errs} printer error${errs == 1 ? '' : 's'}: ${esc(dev.currentValue('errorCodes') ?: '')}</div>"
@@ -1195,10 +1197,12 @@ private List tipsTopics() {
                 [title: "Sign-in expired", detail: "Bambu's sign-in runs out after a while. Codes already filled in keep working; sign in again to fill in new ones or refresh a changed one."]
             ]],
         [id: "models", label: "Supported models", title: "Supported printers", group: "Getting started", icon: "pi-check-circle",
-            body: "<p>Any Bambu Lab printer that takes a LAN access code should work: the X1, P1, A1 and H2 series.</p>",
+            body: "<p>Any Bambu Lab printer that takes a LAN access code should work: the X, P, A and H series.</p>",
             checklist: [
                 [title: "Tested", detail: "H2D, with an AMS and an AMS HT, using Bambu RFID spools and third-party spools."],
-                [title: "Should work, not tested yet", detail: "H2S, X1, P1 and A1 series. P1 and A1 get a full status at most every 5 minutes, automatically from the model (see Status updates)."],
+                [title: "Confirmed by users", detail: "P1S (without an AMS)."],
+                [title: "Should work, not tested yet", detail: "H2S, H2D Pro, X1, P1P, A1 and A1 mini. Newer: P2S, X2D and A2L. All except the X1 and H2 series get a full status at most every 5 minutes, automatically from the model (see Status updates)."],
+                [title: "Tool changers, not tested yet", detail: "H2C, H3C and P3C should connect and show print status, progress and errors. Temperatures for each tool and the AMS 3H slots may not show correctly yet, so Diagnostics reports from these help the most."],
                 [title: "Every model needs its serial", detail: "The integration listens only for your printer's own reports, which the P1 and A1 series require. Find printers and Sign in with Bambu fill it in."],
                 [title: "Help confirm yours", detail: "If your model isn't on the tested list, tap Diagnostics on the printer device and post the report in the community thread, even if everything works. Confirmed models are added to this list."],
                 [title: "Something looks wrong", detail: "Set Log level to Full, let it run through a check or a print, then tap Diagnostics and post both in the community thread."]
@@ -1252,8 +1256,11 @@ private List tipsTopics() {
                 "<p>It's off by default so nothing leaves your hub unless you choose it. Your rules work the same either way: " +
                 "<b>errorCodes</b>, <b>errorCount</b> and <b>printState</b> don't depend on it.</p>",
             checklist: [
-                [title: "Off (default)", detail: "Nothing is fetched. errorText shows the code, and the log links to Bambu's HMS search page, where you can look the code up yourself."],
+                [title: "Off (default)", detail: "Nothing is fetched. errorText shows the code, and the log links to Bambu's code list, where you can look the code up yourself."],
                 [title: "On", detail: "The first time a code appears, the printer device reads one small file (one per printer module, a few KB) from this integration's HMS folder on GitHub, keeps the line for that code and drops the rest."],
+                [title: "Errors and notices", detail: "Each HMS code carries its severity. When the third block is 0003 (like HMS_0700_2000_0003_0002) it's info only: the log says printer notice instead of printer error, and the card shows it without the warning color. Notices still count in errorCodes and errorCount, since some are worth a rule, like possible spaghetti."],
+                [title: "Same code, different model", detail: "Some codes mean different things on different printers. You get your model's wording when Bambu has one."],
+                [title: "No description from Bambu", detail: "Bambu publishes some codes with no text. The integration says so, and says if the code is info only."],
                 [title: "What's sent", detail: "A plain request for that file, the same as opening it in a browser. No serial, access code, account or other details about you or your printers. Most days no request is made at all."],
                 [title: "Who sees it", detail: "GitHub, which sees your hub's public IP address as with any download. The developer doesn't see who downloads it. Nothing goes to Bambu."],
                 [title: "What's kept", detail: "Only the matching line, in the hub's memory: no database writes, at most 40 codes, cleared on reboot. Text for errors still showing is read again after a reboot."],
@@ -1270,6 +1277,7 @@ private List tipsTopics() {
                 [title: "Print failed or error", detail: "printState becomes Failed, or errorCount above 0. With Error descriptions on, errorText says what's wrong in plain English and the card links each code to the Bambu Lab Wiki."],
                 [title: "Door opened", detail: "door becomes open (H2D and printers with a door sensor). In Rule Machine it's under Custom Attribute. The printer's own \"front door is open\" notice isn't counted as an error, so errorCount rules don't fire when you check a print."],
                 [title: "What printed last", detail: "lastPrint keeps the last finished or failed file. currentPrint is the job printing now, or Not printing."],
+                [title: "Needs a new spool", detail: "stage becomes Paused: filament runout. This only happens when the print stops and waits for you. If AMS auto refill switches to a matching spool, the print keeps going, stage doesn't change and you only get a notice."],
                 [title: "AMS slot empty", detail: "On the AMS device, emptySlots changes from none: a spool was pulled or ran out. It lists the slots, like 2, 4."],
                 [title: "Filament low", detail: "lowSlots changes from none: a slot is at or below Low filament warning (printer device Preferences, 10% by default). Needs a Bambu RFID tag on the spool."],
                 [title: "Firmware update", detail: "firmwareUpdate becomes available. Update from the printer or the Bambu apps."],
@@ -1300,14 +1308,14 @@ private List tipsTopics() {
                 [title: "Command refused", detail: "In Monitor only that's on purpose. In Monitor and control, turn on Developer Mode on the printer. The light works either way."],
                 [title: "Light came back on", detail: "The printer turns its light on when a print finishes. That's the printer, not Hubitat."],
                 [title: "Errors show only a code", detail: "Error descriptions is off (the default). Turn it on in Quick Settings for plain-English text, or look the code up on the Bambu Lab Wiki (see Error descriptions)."],
-                [title: "Error with no description, even with it on", detail: "Bambu added a code the table doesn't have yet. Post the code in the community thread so it can be added."],
-                [title: "Other models", detail: "Tested on the H2D. H2S, X1, P1 and A1 should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."],
+                [title: "Error with no description, even with it on", detail: "Bambu publishes some codes with no text, or added one the table doesn't have yet. Info only means nothing to fix. Otherwise post the code in the community thread."],
+                [title: "Other models", detail: "Tested on the H2D and confirmed on a P1S. The others should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."],
                 [title: "Still stuck", detail: "Set Log level to Full, tap Refresh on the card, then tap Diagnostics on the printer device. Post the logs and the report in the community thread."]
             ]],
         [id: "logging", label: "Logging", title: "Log levels", group: "Troubleshooting", icon: "pi-list",
             body: "<p>One <b>Log level</b> in the app covers the app, every printer, light and AMS device. All of it shows under the app in <b>Logs</b>, labeled by device.</p>",
             checklist: [
-                [title: "Errors Only (default)", detail: "Problems only, like a rejected access code, a printer staying offline, or printer errors."],
+                [title: "Errors Only (default)", detail: "Problems only, like a rejected access code, a printer staying offline, or printer errors. Printer notices show too."],
                 [title: "Normal", detail: "Adds connections, print state changes, commands and filament changes."],
                 [title: "Full", detail: "Everything, including every report from the printer. Turns itself back to Errors Only after 30 minutes."]
             ],
@@ -1585,7 +1593,7 @@ private String loggingDetailsPopupHtml() {
 <div class='bl-dialog text-left text-color' style='max-width:520px;line-height:1.45;'>
   <div class='text-xl font-bold mb-1'>Logging levels</div>
   <div class='text-color-secondary text-base mb-3'>One setting for the app, every printer and its light and AMS devices.</div>
-  ${logLevelDetailHtml("Errors Only", "Warnings and errors only, such as a rejected access code, a printer staying unreachable, printer errors, or a refused command.", current)}
+  ${logLevelDetailHtml("Errors Only", "Warnings and errors only, such as a rejected access code, a printer staying unreachable, printer errors and notices, or a refused command.", current)}
   ${logLevelDetailHtml("Normal", "Errors, plus connections, print state changes, commands, filament changes, and devices added or removed.", current)}
   ${logLevelDetailHtml("Full", "Everything, including every report from the printer. Very busy while printing. Turns off after 30 minutes.", current)}
 </div>

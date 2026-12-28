@@ -1,6 +1,6 @@
 # Bambu Lab Integration for Hubitat
 
-> **Status: v1.0.2.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT); H2S, X1, P1 and A1 should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
+> **Status: v1.0.3.** Local monitoring of Bambu Lab 3D printers, with optional control. Tested on the H2D (with AMS and AMS HT) and confirmed on a P1S; other models should work, and testers are wanted (see **Supported models**). No Bambu account needed: Hubitat talks to the printer on your network over MQTT, using the printer's LAN access code. In the default **Monitor only** mode your printer stays on Bambu Cloud and you keep using the Bambu apps as normal.
 
 ## What you get
 
@@ -14,7 +14,7 @@ You choose which light and AMS devices Hubitat creates on the app's **Equipment*
 
 ## Requirements
 
-- A Bambu Lab printer on the same network as the hub (X1, P1, A1 and H2 series)
+- A Bambu Lab printer on the same network as the hub (X, P, A and H series)
 - The printer's LAN access code, or your Bambu account to fill it in
 - The printer's serial number. Find printers fills it in (with the IP), or it's on the printer under **Settings, Device**
 - Hubitat 2.3.0 or later
@@ -25,8 +25,11 @@ You choose which light and AMS devices Hubitat creates on the app's **Equipment*
 | Model | Status |
 |---|---|
 | H2D (with AMS and AMS HT) | Tested |
-| H2S, X1 series | Should work, not tested yet |
-| P1 and A1 series | Should work, not tested yet (status every 5 minutes, see **Printer preferences**) |
+| P1S (without an AMS) | Confirmed by a user |
+| H2S, H2D Pro, X1 series | Should work, not tested yet |
+| P1P, A1, A1 mini | Should work, not tested yet (status every 5 minutes, see **Printer preferences**) |
+| P2S, X2D, A2L | Should work, not tested yet (status every 5 minutes for now) |
+| H2C, H3C, P3C (tool changers) | Should connect and show status, not tested yet. Temperatures for each tool and AMS 3H slots may not show correctly |
 
 Every model needs its serial number: the integration only listens for your printer's own reports, which the P1 and A1 series require.
 
@@ -87,7 +90,7 @@ These are on each printer device's **Preferences** tab.
 
 **Events and device history.** To keep the hub's device history small, values that change steadily during a print are reported in steps: progress every 2% (0 and 100 exact), time remaining every 10 minutes (5 in the last hour), elapsed time every 15 minutes, the current layer every 5 layers, and the ETA only when it moves by 10 minutes or more (or in the last 10 minutes). Print state, stage, errors, door and heater status are always reported right away.
 
-**P1 and A1 printers** lag if asked for a full status too often, so the integration asks them at most every 5 minutes. Checks in between just listen for 5 seconds and pick up what changed, so progress and temperatures stay current, but a finished or paused print can take up to 5 minutes to show. **Refresh** always gets a full status. This is automatic, from the model the printer reports. X1 and H2 printers are unchanged.
+**P1 and A1 printers** lag if asked for a full status too often, so the integration asks them at most every 5 minutes. Checks in between just listen for 5 seconds and pick up what changed, so progress and temperatures stay current, but a finished or paused print can take up to 5 minutes to show. **Refresh** always gets a full status. This is automatic, from the model the printer reports, and applies to every model except the X1 and H2 series until more are tested.
 
 ## Dashboards and rules
 
@@ -98,8 +101,9 @@ These are on each printer device's **Preferences** tab.
 - **timeRemaining (min)** and **elapsedTime (min)** move in 5 minute steps. **currentLayer** moves in steps of 5. The unit is in the name because the device page doesn't show units.
 - **wifiSignal (dBm)** is a number, updated when it moves 5 dBm or more.
 - **pauseType** is planned (a pause added in the slicer), user (paused from an app or the screen), problem (runout or fault) or none. "pauseType becomes planned" is a clean trigger for a filament swap or inserts. The printer card shows the reason while paused.
-- **stage** shows what the printer is doing right now (Heating hotend, Changing filament, Paused: filament runout and so on).
-- **errorCodes** lists HMS codes in Bambu's format (HMS_0700_8000_0002_0001) and **errorText** says what they mean when **Error descriptions** is on (otherwise it shows the code). With it on, the log and the app's printer card link each code to its Bambu Lab Wiki page.
+- **stage** shows what the printer is doing right now (Heating hotend, Changing filament and so on).
+- **Out of filament:** use "stage becomes Paused: filament runout". It only happens when the print stops and needs a new spool. If AMS auto refill switches to a matching spool, the print keeps going, stage doesn't change and you only get a notice in the log.
+- **errorCodes** lists HMS codes in Bambu's format (HMS_0700_8000_0002_0001) and **errorText** says what they mean when **Error descriptions** is on (otherwise it shows the code). With it on, the log and the app's printer card link each code to its Bambu Lab Wiki page. Codes with 0003 in the third block (HMS_0700_2000_**0003**_0002) are info only: the log says **printer notice** instead of **printer error**. They still count in errorCodes and errorCount, since some are worth a rule, like possible spaghetti.
 - **door** is open or closed (H2D tested). In Rule Machine, use **Custom Attribute**. The printer's own "front door is open" notice isn't counted in errorCodes or errorCount, so opening the door to check a print doesn't trigger error rules.
 - **currentPrint** is the job printing now (its name in Bambu Studio), or Not printing. **lastPrint** keeps the last finished or failed file.
 - **ETA** is when the print should finish, to the nearest 5 minutes (with the weekday if it's not today), or -- when not printing.
@@ -115,15 +119,16 @@ The printer reports errors as codes, like **HMS_0300_0100_0001_0001**. **Error d
 | | Off (default) | On |
 |---|---|---|
 | errorText | The code | Plain English |
-| Wiki link | Bambu's HMS search page | That code's page |
+| Wiki link | Bambu's code list | That code's page (ERR codes: Bambu's error code list) |
 | Requests from your hub | None | One small file the first time a code appears |
 
 **With it on:**
-- The printer device reads one small file (one per printer module, a few KB) from this folder's **HMS** directory on GitHub, keeps the line for that code and drops the rest. Most days no request is made at all.
+- The printer device reads one small file (one per printer module, usually a few KB) from this folder's **HMS** directory on GitHub, keeps the line for that code and drops the rest. Most days no request is made at all.
 - The request carries nothing about you or your printers: no serial, access code or account. It's the same as opening the file in a browser. GitHub sees your hub's public IP address, as with any download; the developer doesn't see who downloads it. Nothing goes to Bambu.
 - Only the matching line is kept, in memory (no database writes, at most 40 codes, cleared on reboot). Text for errors still showing is read again after a reboot.
 - What comes back is text only, read as data and never run.
-- New codes are added to the HMS folder as they appear, with no update needed on your hub. If an error shows no description with it on, post the code in the forum thread.
+- New codes are added to the HMS folder as they appear, with no update needed on your hub. Some codes mean different things on different models, so you get your model's wording when Bambu has one.
+- Bambu publishes some codes with no text. Those show **No description from Bambu**, or **Info only, no description from Bambu**, which means nothing to fix. If a code that isn't info only shows no description, post it in the forum thread.
 
 **Everything this integration does online:** Error descriptions (GitHub, only if you turn it on) and Sign in with Bambu (your Bambu account, only if you choose it, to read access codes). Monitoring and control always stay on your network.
 
@@ -137,7 +142,7 @@ When asking for help, tap **Diagnostics** on the printer device. About 10 second
 
 One **Log level** in the app covers the app, every printer and every light and AMS device, and all of it shows under the app in **Logs**, labeled by device:
 
-- **Errors Only** (default): problems only, like a rejected access code, a printer staying offline, or printer errors.
+- **Errors Only** (default): problems only, like a rejected access code, a printer staying offline, or printer errors. Printer notices show too.
 - **Normal**: plus connections, print state changes, commands and filament changes.
 - **Full**: everything, including every report from the printer. Turns itself off after 30 minutes.
 
@@ -161,10 +166,12 @@ One **Log level** in the app covers the app, every printer and every light and A
 
 **The light turned itself back on.** The printer turns its light on when a print finishes.
 
-**X1, P1 or A1 looks wrong.** These models aren't tested yet. Set **Log level** to **Full**, let it run through a check or a print, then tap **Diagnostics** and post the logs and the report in the community thread.
+**A model that isn't tested yet looks wrong.** Set **Log level** to **Full**, let it run through a check or a print, then tap **Diagnostics** and post the logs and the report in the community thread.
 
 **A device I deleted came back, or one is missing.** Use the app's **Equipment** page. Deleting a device from the Devices page turns it off there; turn it back on to recreate it.
 
 ## Support
+
+[Community thread](https://community.hubitat.com/t/168025)
 
 [Buy Me a Coffee](https://paypal.me/jdthomas24?locale.x=en_US&country.x=US)
