@@ -1,9 +1,14 @@
 import json, sys, re, os, collections
 src, outdir = sys.argv[1], sys.argv[2]
 raw = json.load(open(src + "/hms_en.json")); wiki = json.load(open(src + "/wiki_links.json"))
-def text(v):
-    xs = [x for x in (v or {}).keys() if x]
-    return xs[0] if xs else None
+def text(v):   # the wording for all models (empty model list), else the first
+    xs = [x for x in (v or {}) if x]
+    return next((x for x in xs if not v[x]), xs[0] if xs else None)
+def own(v, t):   # "MODEL,MODEL" -> their own wording
+    return {",".join(sorted(ms)): x for x, ms in (v or {}).items() if x and x != t and ms}
+def rec(t, d, h, o):
+    r = [t] + ([d or ""] if (d or h or o) else []) + ([h] if h and h != d else [""] if o else [])
+    return r + ([o] if o else [])
 FAM = {"07": "AMS ", "18": "AMS-HT ", "12": "AMS Lite "}
 def fam(code):
     p = code[:2]
@@ -29,15 +34,16 @@ for code, v in raw["device_hms"].items():
     f = fam(code); fname = (f + "00") if f else code[:4]
     if f and code[2:4] != "00":
         base = code[:2] + "00" + code[4:]; bt = text(raw["device_hms"].get(base)); n = int(code[2:4], 16)
-        if bt and bt.replace(FAM[f] + "A", FAM[f] + chr(65 + n), 1) == t: dropped += 1; continue
+        up = lambda s: s.replace(FAM[f] + "A", FAM[f] + chr(65 + n), 1)
+        bo = own(raw["device_hms"].get(base), bt)
+        if bt and up(bt) == t and {m: up(x) for m, x in bo.items()} == own(v, t): dropped += 1; continue
     d, h = links(code)
-    rec = [t] + ([d or ""] if (d or h) else []) + ([h] if h and h != d else [])
-    files[fname][code] = rec
+    files[fname][code] = rec(t, d, h, own(v, t))
 for code, v in raw["device_error"].items():
     t = text(v)
     if not t: continue
     f = fam(code); fname = (f + "00") if f else code[:4]
-    files[fname][code] = [t]
+    files[fname][code] = rec(t, None, None, own(v, t))
 os.makedirs(outdir, exist_ok=True); tot = 0; big = 0
 for k, v in files.items():
     s = json.dumps(v, separators=(",", ":"), ensure_ascii=False, sort_keys=True)
