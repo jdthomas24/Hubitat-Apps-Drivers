@@ -1,3 +1,20 @@
+**Release: Battery Monitor 2.0 v2.8.8**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting was mostly long paragraphs, so the part you needed was easy to miss.
+
+**The Fix:**
+- **Colored labels.** Each tip shows the same labels you see in the app, like Normal, High, Learning and Low, with a short explanation next to each one.
+- **One takeaway.** Most tips have a colored box with the main thing to know, including when there's nothing to do.
+- **Less to read.** The finer points are still there, under **More detail**.
+- All 13 topics are updated.
+
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed. Monitoring, settings and history are the same.
+
+---
+
 **Release: Battery Monitor 2.0 v2.8.7**
 Easier to read, and easier to log a new battery.
 

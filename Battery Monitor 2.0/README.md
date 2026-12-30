@@ -1,6 +1,6 @@
 # Battery Monitor 2.0 for Hubitat
 
-> **Status: v2.8.7.** Tracks battery levels, drain and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
+> **Status: v2.8.8.** Tracks battery levels, drain and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
 
 ## What it does
 

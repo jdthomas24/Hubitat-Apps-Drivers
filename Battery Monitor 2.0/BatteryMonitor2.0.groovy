@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.7
+ * Version: 2.8.8
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,6 +8,8 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
+ * v2.8.8 -- Tips redesigned: the app's own colored labels beside short explanations, one highlighted takeaway
+ *    per topic, and the fine print folded under More detail. No changes to monitoring.
  * v2.8.7 -- A detected battery change shows in the history right away (on top, tagged) instead of after it is
  *    logged. A device's first change counts the last battery from when the app started watching it.
  * v2.8.5 -- Plain wording, display only (health() and trend values are unchanged): drain reads Normal, High or
@@ -58,12 +60,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.7",
+    version: "2.8.8",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.7"
+@Field static final String APP_VERSION = "2.8.8"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -3238,153 +3240,167 @@ def tipsPage(params = null) {
     }
 }
 
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded. bar() gives a row a color where there is no label to show.
+ */
 private List tipsTopics() {
+    def bar  = { String tone -> "<span class='bm-tip-bar bm-b-${tone}'></span>" }
+    def lbl  = { String t -> "<span class='bm-tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='bm-tip-num'>${n}</span>" }
+    def note = { String t -> "<span class='bm-note bm-muted'>${t}</span>" }
     [
         // ---------- Getting started ----------
         [id: "best", label: "Tips for best results", title: "Tips for best results", group: "Getting started", icon: "pi-star",
-            body: "<p>A few habits that make ratings more accurate and notifications more useful.</p>",
-            checklist: [
-                [title: "Give new batteries a week", detail: "Drain shows Learning until the app has enough readings."],
-                [title: "Assign battery types", detail: "Used in notifications, the portal, and history, and they set Li-ion cliff detection defaults."],
-                [title: "Log replacements that aren't auto-detected", detail: "Open Replacement history and pick the device. Handy for integrated batteries or unreliable reporters."],
-                [title: "Ignore spare or stored devices", detail: "Keeps them out of reports without removing them from Hubitat."],
-                [title: "Reset drain history after a bad start", detail: "Useful if a device shows High drain right after first install. It's on the Replacement history page."],
-                [title: "Snooze notifications when traveling", detail: "Scanning continues; only notifications pause."]
+            intro: "A few habits that make the app more useful.",
+            rows: [
+                [lbl("Be patient"), "Give new devices a week", "Drain shows ${bmPill('Learning', 'gray')} until there are enough readings."],
+                [lbl("Battery types"), "Set the type for each device", "Notifications and the To replace list can then tell you what to buy."],
+                [lbl("Not listed?"), "Log it yourself", "Open Replacement history, pick the device, and tap Log replacement."],
+                [lbl("Spare devices"), "Ignore the ones in a drawer", "They stay in Hubitat but leave your reports."],
+                [lbl("Going away?"), "Snooze notifications", "Scanning keeps going. Only the messages pause."]
             ]],
         [id: "pending", label: "Learning a new battery", title: "Learning a new battery", group: "Getting started", icon: "pi-hourglass",
-            body: "<p>New devices show <b>Learning</b> for about a week while the app works out how fast the battery drains. " +
-                "Progress shows under it, for example <b>3/5 samples &middot; 3/5 days</b>.</p>" +
-                "<p>It needs <b>5 readings</b> over <b>5 days</b> (<b>7 readings</b> for locks, smoke, and CO detectors). " +
-                "Devices that rarely report finish after <b>14 days</b> with 2 or more readings.</p>" +
-                "<p>A replacement battery usually skips this. It starts with the last battery's drain and shows <b>From last battery</b> under it. After about a week, it switches to its own readings and the note goes away.</p>"],
+            rows: [
+                [bmPill("Learning", "gray"), "New device, about a week", "The app is working out how fast the battery drains."],
+                [note("⏳ 3/5 samples · 3/5 days"), "How far along it is", "It needs 5 readings over 5 days. Locks, smoke, and CO detectors need 7 readings."],
+                [bmPill("Normal", "green") + "<br>" + note("From last battery"), "You replaced the battery", "It borrows the old battery's drain for about a week. Then it uses its own and the note goes away."]
+            ],
+            note: ["ok", "Nothing to do. These clear on their own."],
+            more: "Devices that rarely report finish after 14 days with 2 or more readings. A replacement can only borrow the old drain if the old battery was tracked for at least a week."],
 
         // ---------- Reading the report ----------
         [id: "levels", label: "Battery levels", title: "Battery level colors", group: "Reading the report", icon: "pi-bolt",
-            body: "<p>The number is the battery level the device last reported. The color shows how soon it needs you.</p>" +
-                "<table><tr><td><b>Green</b></td><td>over 70%</td><td>Nothing to do</td></tr>" +
-                "<tr><td><b>Orange</b></td><td>26 to 70%</td><td>Getting lower</td></tr>" +
-                "<tr><td><b>Red</b></td><td>25% or less</td><td>Replace soon, counted as Low</td></tr>" +
-                "<tr><td><b>Dead</b></td><td>0%, 3 readings in a row</td><td>Replace now</td></tr></table>"],
+            intro: "The number is the level the device last reported. The color tells you how soon it needs you.",
+            rows: [
+                [bar("green") + "<span class='bm-c-green'><b>85%</b></span>", "Over 70%", "Nothing to do."],
+                [bar("amber") + "<span class='bm-c-amber'><b>50%</b></span>", "26 to 70%", "Getting lower."],
+                [bar("red") + "<span class='bm-c-red'><b>18%</b></span>", "25% or less", "Replace it soon. These count as ${bmPill('Low', 'red')}"],
+                [bmPill("Dead", "red"), "0%, three readings in a row", "Replace it now."]
+            ]],
         [id: "drain", label: "Drain: Normal or High", title: "Drain: Normal or High", group: "Reading the report", icon: "pi-chart-line",
-            body: "<p><b>Drain</b> is how fast a battery is going down. It's separate from the level, so a battery can be at 80% and still show High.</p>" +
-                "<table><tr><td><b>Normal</b></td><td>Nothing to do</td></tr>" +
-                "<tr><td><b>High</b></td><td>Draining faster than it should, take a look</td></tr>" +
-                "<tr><td><b>Learning</b></td><td>Not enough data yet, give it about a week</td></tr></table>" +
-                "<p>High starts at about <b>1.5% a day</b>. Some devices use more by nature, so it starts a little higher for them: " +
-                "about 2% for locks, and 1.6% for motion, contact, smoke, and CO sensors.</p>" +
-                "<p><b>&#9888; Draining faster lately</b> means it was fine before, but something changed recently. It's often the first sign of a failing battery.</p>" +
-                "<p><b>Time left</b> is the level divided by the drain, up to 365 days. It's an estimate.</p>" +
-                "<p><b>How it's measured:</b> the average since the battery was replaced or its level last stepped down, so one big step (some devices report in 10% chunks) doesn't read as fast drain. " +
-                "If the level keeps dropping over several days, the faster recent pace takes over. Smoke and CO detectors often show <b>&lt;0.01%/day</b>. That's normal.</p>" +
-                "<p><b>Li-ion note:</b> drain is a long-term average and won't catch a sudden end-of-life crash. See <b>Li-ion cliff alerts</b>.</p>"],
+            intro: "Drain is how fast a battery is going down. A battery can be at 80% and still show High.",
+            rows: [
+                [bmPill("Normal", "green"), "All good", "Nothing to do."],
+                [bmPill("High", "amber"), "Take a look", "It's draining faster than it should, about 1.5% a day or more."],
+                [bmPill("Learning", "gray"), "Too soon to tell", "Give it about a week."],
+                ["<span class='bm-note bm-c-amber'>⚠ Draining faster lately</span>", "It was fine, then something changed", "Often the first sign of a failing battery."],
+                [lbl("Time left"), "An estimate", "The level divided by the drain, up to 365 days."]
+            ],
+            note: ["info", "Smoke and CO detectors often show <b>&lt;0.01%/day</b>. That's normal."],
+            more: "<b>When High starts:</b> about 1.5% a day for most devices, 2% for locks, and 1.6% for motion, contact, smoke, and CO sensors, which use more by nature.<br><br>" +
+                "<b>How it's measured:</b> the average since the battery was replaced or its level last stepped down, so one big step (some devices report in 10% chunks) doesn't read as fast drain. " +
+                "If the level keeps dropping over several days, the faster recent pace takes over.<br><br>" +
+                "<b>Li-ion cells:</b> drain is a long-term average and won't catch a sudden crash. See Li-ion cliff alerts."],
         [id: "stale", label: "Last seen and stale", title: "Last seen and stale", group: "Reading the report", icon: "pi-clock",
-            body: "<p><b>Last seen</b> is the device's last activity of any kind. With no activity past the stale threshold it's marked <b>Stale</b>. " +
-                "The default is 24 hours, set under Settings, Scan interval & dates.</p>" +
-                "<p>Stale means the device has been quiet, not that its battery is dead. Some sensors only report when something happens.</p>" +
-                "<p><b>Force scan</b> reads all levels right away. It can't wake a sleeping device.</p>"],
+            rows: [
+                [lbl("Last seen"), "The last time you heard from it", "Any activity counts, not just battery reports."],
+                [bmPill("Stale", "amber"), "It's been quiet too long", "No activity for 24 hours. Change that under Settings, Scan interval & dates."],
+                [lbl("Force scan"), "Reads every level right now", "It can't wake up a sleeping device."]
+            ],
+            note: ["info", "Stale doesn't mean the battery is dead. Some sensors only report when something happens."]],
 
         // ---------- Replacements ----------
         [id: "detection", label: "Replacement detection", title: "Automatic replacement detection", group: "Replacements", icon: "pi-sync",
-            body: "<p>Batteries only drain on their own, so a significant upward jump means a new battery was installed. " +
-                "Battery Monitor watches for these jumps and logs the replacement automatically.</p>" +
-                "<p><b>New battery detected, will log automatically</b> means the app sees the new battery and is making sure it's real. It logs after the next battery report, " +
-                "or on the first scan after 12 hours. Until then it's already at the top of Replacement history. You don't need to do anything.</p>",
-            checklist: [
-                [title: "Jump meets the minimum", detail: "Default 30%, set under Settings, Auto-detection."],
-                [title: "Confirmed by a newer reading", detail: "A newer battery report must hold the jump within 48 hours, or the level must hold 12 hours. A forced scan of the same reading doesn't count."],
-                [title: "Enough history", detail: "Device needs 3+ drain samples and must be at least 3 days old, unless the old battery was near empty (5% or below)."],
-                [title: "Cooldown", detail: "12 hours between detections, and logging one by hand cancels the automatic entry."],
-                [title: "Undo", detail: "Deleting a device's newest history entry restores its previous battery data."]
+            intro: "Batteries only go down on their own. When a level jumps up, the app knows you put in a new one.",
+            rows: [
+                [bmPill("New battery detected", "amber"), "The app saw it", "It's making sure the reading is real. It's already at the top of Replacement history."],
+                [bmPill("Auto", "green"), "Logged by the app", "After the next battery report, or the first scan after 12 hours."],
+                [bmPill("Manual", "blue"), "Logged by you", "This cancels the automatic entry, so it's never logged twice."]
             ],
-            warning: "<b>Setting the minimum below 15% can cause false positives.</b><br>25&ndash;30% works well for most setups."],
+            note: ["ok", "Nothing to do. It logs on its own."],
+            more: "<b>What it looks for</b><br>&bull; The level jumps by at least 30%. Change that under Settings, Auto-detection. 25 to 30% works well, and going lower can log a battery you didn't change.<br>" +
+                "&bull; A newer battery report confirms it within 48 hours, or the level holds for 12 hours. A forced scan of the same reading doesn't count.<br>" +
+                "&bull; The device has been watched for 3 days and has 3 or more readings, unless the old battery was at 5% or below.<br>" +
+                "&bull; It's been 12 hours since the last one."],
         [id: "manage", label: "Logging and managing", title: "Logging and managing batteries", group: "Replacements", icon: "pi-cog",
-            body: "<p><b>Replacement history</b> is the place to log a new battery or reset drain history. It shows one line per device. " +
-                "Tap the days under <b>Last battery</b> to see older ones.</p>" +
-                "<p>The first time you change a device's battery, the days count from when the app started watching that device, so the old battery may have been in longer.</p>" +
-                "<p><b>Log replacement</b> is for a new battery. <b>Reset drain history</b> is for the same battery, when you want its drain numbers to start over.</p>" +
-                "<p><b>Device management</b> has battery types, ignored devices, and bulk actions.</p>" +
-                "<p><b>Bulk Actions</b> apply to several devices at once, with a 60-second cooldown to prevent accidental repeats.</p>" +
-                "<p><b>Ignored devices</b> are excluded from reports, notifications, stale checks, drain, and the portal. " +
-                "Restoring one resets its history, logs a <b>Restored</b> entry, and shows Recently Replaced for up to 24 hours.</p>"],
+            intro: "Most of what you need is on the <b>Replacement history</b> page.",
+            rows: [
+                [lbl("Log replacement"), "You put in a new battery", "Pick the device at the top of the page."],
+                [lbl("Reset drain history"), "Same battery, start over", "Use it when the drain numbers look wrong."],
+                [lbl("Last battery"), "How long the old one lasted", "Tap the days to see older ones, when there are any."],
+                [lbl("Delete an entry"), "Undo a mistake", "Deleting a device's newest entry brings back the old battery's data."],
+                [bmPill("Ignored", "gray"), "Leave a device out", "No reports, notifications, or portal. Set it in Device management."]
+            ],
+            more: "<b>First change:</b> the first time you change a device's battery, the days count from when the app started watching that device, so the old battery may have been in longer.<br><br>" +
+                "<b>Restored devices:</b> restoring an ignored device resets its drain history and adds a Restored entry.<br><br>" +
+                "<b>Bulk actions:</b> these work on several devices at once, with a 60-second pause between runs."],
 
         // ---------- Notifications ----------
         [id: "snooze", label: "Notification snooze", title: "Notification snooze", group: "Notifications", icon: "pi-bell-slash",
-            body: "<p>Silences all Battery Monitor notifications for a set number of days. Scanning continues; only notifications pause. " +
-                "Find it at the bottom of the Notifications page. It expires automatically, and <b>Send now</b> bypasses it.</p>" +
-                "<p>Li-ion cliff alerts bypass snooze by default. Change this under Settings, Auto-detection.</p>"],
-        [id: "cliff", label: "Li-ion cliff alerts", title: "Li-ion cliff-drop alerts", group: "Notifications", icon: "pi-bolt",
-            body: "<p>Li-ion rechargeable cells hold a flat charge for most of their life, then fail suddenly, sometimes dropping from a healthy level to near-dead within hours. " +
-                "A Li-ion cell can look full right up until the cliff. That's the chemistry, not a bug.</p>" +
-                "<p>Two checks run on every reading from a cliff-enabled device. Either one sends an urgent alert right away, separate from the scheduled summary:</p>" +
-                "<ul><li><b>Step</b> (default 40%): the drop from one reading to the next, however far apart they were taken. Catches a cell that falls off in one report.</li>" +
-                "<li><b>Slide</b> (default 50% within 12 hours): the drop from the <i>highest</i> reading in the window. Catches a cell that crashes in a run of smaller steps, " +
-                "for example 100, 69, 66, 46, 25 over a few hours, where no single step is big enough.</li></ul>" +
-                "<p>A failing Li-ion cell often bounces back up for a while after a drop (its voltage recovers when the load stops), like 69% jumping back to 98%. " +
-                "The slide check measures from the highest reading, so a bounce doesn't reset it.</p>" +
-                "<p><b>One alert per cliff.</b> Once it fires, the device stays quiet while it keeps falling. It re-arms after the level holds 90% or more for 12 hours " +
-                "(a new or recharged cell), or after 7 days.</p>" +
-                "<p><b>Tuning:</b> lower Step to 30% if your cells drop in big chunks. Lower Slide or widen the window if a cliff slipped through; " +
-                "raise them if you get alerts on healthy cells. A healthy Li-ion cell loses a few percent a week, so 50% in 12 hours doesn't happen in normal use. " +
-                "If a cliff slips through, the device's battery history (or the Events tab on its device page) is the best data to post in the forum thread.</p>",
-            checklist: [
-                [title: "LIR types: on automatically", detail: "LIR2016, LIR2032, LIR2430, and LIR2450 are always Li-ion."],
-                [title: "18650, RCR123A, RCR2: off until confirmed", detail: "These are size labels; LiFePO4 cells come in the same sizes."],
-                [title: "Any other type: available", detail: "Turn it on for a custom Li-ion cell under Other."],
-                [title: "Set per device", detail: "On the Battery Types or Device Actions page. Changing a device's type resets its switch to that type's default."],
-                [title: "Thresholds are app-wide", detail: "Step, Slide and the window are under Settings, Auto-detection."]
+            intro: "Going away? Pause the messages for as many days as you like.",
+            rows: [
+                [lbl("Where"), "Bottom of the Notifications page", "Pick the days and tap Snooze."],
+                [lbl("While snoozed"), "Scanning keeps going", "Only the messages pause. It ends on its own."],
+                [lbl("Send now"), "Still works", "It sends a report even while snoozed."]
             ],
-            warning: "<b>Assign the correct battery type first.</b><br>Cliff detection defaults come entirely from that assignment."],
+            note: ["warn", "Li-ion cliff alerts still come through. Change that under Settings, Auto-detection."]],
+        [id: "cliff", label: "Li-ion cliff alerts", title: "Li-ion cliff-drop alerts", group: "Notifications", icon: "pi-bolt",
+            intro: "Rechargeable Li-ion cells look full for most of their life, then can go from healthy to nearly dead in hours. This sends an urgent alert when that happens.",
+            rows: [
+                [lbl("Step"), "One big drop", "40% or more between two readings."],
+                [lbl("Slide"), "A fast run of smaller drops", "50% or more below its highest reading in 12 hours, like 100, 69, 66, 46, 25."],
+                [bmPill("On", "green"), "LIR2016, LIR2032, LIR2430, LIR2450", "Always Li-ion, so it's on by itself."],
+                [bmPill("Off", "gray"), "18650, RCR123A, RCR2, and the rest", "Turn it on yourself if you know the cell is Li-ion."]
+            ],
+            note: ["warn", "<b>Set the battery type first.</b> It decides whether cliff alerts start on or off."],
+            more: "<b>Where to change it:</b> turn it on per device in Battery types or Device actions. Changing a device's type resets the switch. Step, Slide, and the time window are for the whole app, under Settings, Auto-detection.<br><br>" +
+                "<b>One alert per cliff:</b> the device stays quiet while it keeps falling. It's ready again after the level holds 90% or more for 12 hours, or after 7 days.<br><br>" +
+                "<b>Bounces:</b> a failing cell often jumps back up for a while, like 69% to 98%. Slide measures from the highest reading, so a bounce doesn't fool it.<br><br>" +
+                "<b>Missed one?</b> Lower Step to 30%, lower Slide, or widen the window. <b>False alerts?</b> Raise them. A healthy cell only loses a few percent a week.<br><br>" +
+                "<b>Why some start off:</b> 18650, RCR123A, and RCR2 are sizes, and other chemistries come in the same sizes."],
         [id: "thresholds", label: "Level thresholds", title: "Why the level colors are fixed", group: "Notifications", icon: "pi-sliders-h",
-            body: "<p>The red (25% or less) and orange (26 to 70%) cutoffs aren't adjustable. They drive the color coding, " +
-                "report grouping, notifications, and portal counts across the whole app, so changing them in one place would make those disagree.</p>" +
-                "<p>If a device consistently reports low or drops faster than expected, the cause is usually the device, its driver, " +
-                "or the battery chemistry rather than the threshold. See <b>Readings look wrong</b>.</p>"],
+            intro: "The color cutoffs can't be changed. The whole app uses them, so changing one spot would make the rest disagree.",
+            rows: [
+                [bar("red") + "<b>25% or less</b>", "Low", "Drives the red color, the Low count, notifications, and the web portal."],
+                [bar("amber") + "<b>26 to 70%</b>", "Getting lower", "Drives the orange color, notifications, and the web portal."]
+            ],
+            note: ["info", "Does a device always read low? It's usually the device, its driver, or the battery type. See <b>Readings look wrong</b>."]],
 
         // ---------- Web portal ----------
         [id: "portal", label: "Web portal", title: "Battery web portal", group: "Web portal", icon: "pi-globe",
-            body: "<p>Shows every device sorted by battery level, with its drain, time left, last activity, and battery type. " +
-                "Auto-refreshes every 2 minutes.</p>" +
-                "<p>Once OAuth is enabled, Cloud and Local URLs appear on the <b>Web portal</b> settings page. Add a Link tile to a Hubitat dashboard " +
-                "and paste in either URL for one-tap access.</p>",
-            checklist: [
-                [title: "Open Apps Code", detail: "Find Battery Monitor 2.0 in the list."],
-                [title: "Enable OAuth", detail: "OAuth (top right), then Enable OAuth in App, then Update."],
-                [title: "Return and tap Done", detail: "The links appear under Settings, Web portal."]
-            ]],
+            intro: "Your Summary page on any phone, tablet, or computer. It refreshes every 2 minutes.",
+            rows: [
+                [num(1), "Open Apps Code", "Find Battery Monitor 2.0 in the list."],
+                [num(2), "Turn on OAuth", "Tap OAuth at the top right, then Enable OAuth in App, then Update."],
+                [num(3), "Go back to the app and tap Done", "Your links show up under Settings, Web portal."]
+            ],
+            note: ["info", "Add a Link tile to a Hubitat dashboard and paste in a link for one-tap access."]],
 
         // ---------- Troubleshooting ----------
         [id: "readings", label: "Readings look wrong", title: "When battery readings look wrong", group: "Troubleshooting", icon: "pi-exclamation-triangle",
-            body: "<p>Battery Monitor reports what each device sends. Before assuming an app issue, check the source.</p>",
-            checklist: [
-                [title: "Driver", detail: "Some drivers report battery infrequently, round heavily, or estimate from voltage."],
-                [title: "Battery chemistry", detail: "Rechargeable cells run at a different voltage than alkaline or lithium, so some devices misread them."],
-                [title: "Device reporting", detail: "Check the device's own page for how often it sends battery events."]
+            intro: "The app shows what each device reports. Check these first.",
+            rows: [
+                [lbl("The driver"), "Some guess", "They report rarely, round a lot, or estimate from voltage."],
+                [lbl("The battery"), "Rechargeables read differently", "They run at a different voltage, so some devices misread them."],
+                [lbl("The device"), "How often does it report?", "Look at the battery events on its device page."]
             ],
-            warning: "<b>Rechargeable lithium cells can hold near-full, then drop quickly.</b><br>A sudden fall after weeks of stable readings is often the chemistry, not the app. Turn on cliff detection for those devices."],
+            note: ["warn", "Did a rechargeable suddenly drop after weeks near full? That's often the battery itself. Turn on cliff alerts for it."]],
         [id: "logging", label: "Scan logging", title: "Scan messages in the logs", group: "Troubleshooting", icon: "pi-file",
-            body: "<p>Each scheduled scan logs a <b>scan started</b> and <b>scan complete</b> line at info level, " +
-                "so you can confirm scans are running without turning on debug logging.</p>" +
-                "<p><b>Info logging</b> (bottom of the main page) is on by default; turn it off to keep your logs quiet. Warnings and errors still log. " +
-                "<b>Debug logging</b> adds step-by-step detail and turns itself off after 30 minutes.</p>"]
+            intro: "Both switches are at the bottom of the main page.",
+            rows: [
+                [lbl("Info logging"), "Shows each scan start and finish", "On by default. Turn it off for quieter logs."],
+                [lbl("Debug logging"), "Step-by-step detail", "Turns itself off after 30 minutes."]
+            ],
+            note: ["info", "Warnings and errors always show, even with both off."]]
     ]
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='bm-tip-row'><div class='bm-tip-left'>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='bm-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='bm-tip-box bm-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='bm-tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -3410,8 +3426,21 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
-  .app-tip-copy table { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
-  .app-tip-copy td { padding: 6px 8px; border-bottom: 1px solid var(--surface-border, #e4e7ec); }
+  ${bmToneCss()}
+  .bm-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .bm-muted { color: var(--text-color-secondary, #6b7280); }
+  .bm-note { font-size: 13px; }
+  .bm-tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .bm-tip-row:first-child { border-top: 0; padding-top: 0; }
+  .bm-tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .bm-tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .bm-tip-bar { display: inline-block; width: 34px; height: 8px; border-radius: 4px; margin-right: 8px; vertical-align: middle; }
+  .bm-b-green { background: #22a045; } .bm-b-amber { background: #e08a00; } .bm-b-red { background: #d93025; }
+  .bm-tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .bm-tip-more { margin-top: 14px; }
+  .bm-tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .bm-tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .bm-tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, #dfe3e8); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   #formApp:has(.app-tips-index) #fieldsetAppButtons { clear: both; }
@@ -3426,12 +3455,6 @@ private String tipsStylesHtml() {
 // ============================================================
 // ===================== UI: SHARED STYLES ===================
 // ============================================================
-
-private String warningMessageHtml(String content, String extraClasses = "") {
-    "<div class='p-message p-message-warn app-message flex align-items-center gap-2 ${extraClasses}'>" +
-        "<div class='flex-shrink-0'><i class='fa-solid fa-exclamation-triangle text-xl' aria-hidden='true'></i></div>" +
-        "<div class='min-w-0 flex-1'>${content}</div></div>"
-}
 
 private String appPageSpacingCss() {
     """
