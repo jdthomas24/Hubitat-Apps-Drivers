@@ -39,6 +39,8 @@
       keeps the first that knows it. A picked region is tried first, then the others. The server found shows
       under the email once signed in. Lookup is redone when the email or Region changes.
      -1.1.4: Finished or recharging tip (mission attribute, with the in_cleaning data behind it).
+     -1.1.5: a vacuum whose room IDs changed (remap) reports it through componentMapChanged(); the banner and its card
+      say so until a Rescan. Rescan also has each vacuum read its room IDs again. After a remap tip.
 */
 
 import groovy.transform.Field
@@ -48,7 +50,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.1.4"
+@Field static final String APP_VERSION = "1.1.5"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
@@ -146,6 +148,9 @@ private Map bannerState(List vacs) {
     List off = kids.findAll { it.currentValue("healthStatus") != "online" }
     if (off) return [ok: false, title: off.size() == kids.size() ? "Vacuum offline" : "Some vacuums offline",
         summary: "Can't reach ${off.collect { esc(it.displayName) }.join(', ')}. Retrying on its own."]
+    List remapped = kids.findAll { mem("mapChanged")[duidFor(it.deviceNetworkId)] == true }.collect { esc(it.displayName) }
+    if (remapped) return [ok: false, title: remapped.size() == 1 ? "${remapped[0]}'s map changed" : "${remapped.join(' and ')}: maps changed",
+        summary: (authData() ? "Tap" : "Sign in below, then tap") + " <b>Rescan vacuums and rooms</b> to update your room list, then check any rules that use room IDs. See <b>After a remap</b> in Tips."]
     String proto = kids.collect { it.currentValue("protocol") }.findAll { it }.unique().join("/")
     String conn = "${countText(kids.size(), 'vacuum')} connected locally${proto ? ' &middot; ' + proto : ''}"
     if (!authData()) return [ok: false, title: "Signed out", summary: "${conn}. Local control keeps working; sign in for scenes, Rescan and IP recovery."]
@@ -158,6 +163,7 @@ private String vacuumCardHtml(Map v) {
         !child ? "<span class='p-tag p-tag-warning border-round-xl px-2 py-1 text-xs font-bold'>Not added</span>" :
         child.currentValue("healthStatus") == "online" ? "<span class='p-tag p-tag-success border-round-xl px-2 py-1 text-xs font-bold'>Connected</span>" :
         "<span class='p-tag p-tag-danger border-round-xl px-2 py-1 text-xs font-bold'>Offline</span>"
+    if (child && mem("mapChanged")[v.duid] == true) tag += "<span class='p-tag p-tag-warning border-round-xl px-2 py-1 text-xs font-bold'>Map changed</span>"
     String proto = child?.currentValue("protocol") ?: "not connected"
     String mac = mem("macs")[v.duid] ? " &middot; MAC ${esc(mem("macs")[v.duid])}" : ""
     String link = child ? " &middot; <a href='/device/edit/${child.id}' target='_blank' class='hub-text-link no-underline'>device page " +
@@ -390,8 +396,13 @@ private void scan() {
     state.msg = "Found ${devs.size()} vacuum${devs.size() == 1 ? '' : 's'}. Enter the IP addresses below, then tap <b>Done</b>." +
         (gone ? " ${gone.collect { esc(vacName(it)) }.join(', ')} ${gone.size() == 1 ? 'is' : 'are'} no longer in your Roborock account." : "")
     logN "Scan found ${devs.collect { it.name }.join(', ') ?: 'no vacuums'}"
+    if (mem("mapChanged").any { it.value == true }) state.msg += " Room IDs update in a few seconds. If your map changed, check any rules that use room IDs."
+    mem("mapChanged").keySet().toList().each { memPut("mapChanged", it, false) }
     pushConfig()
+    runIn(3, "readRoomIds")   // after pushConfig, so the new names are there first
 }
+
+def readRoomIds() { getChildDevices().findAll { it.deviceNetworkId != CLOUD_DNI }.each { it.readRooms() } }
 
 // ---------- children ----------
 
@@ -585,6 +596,12 @@ void componentRooms(String dni, Map segs) {
     if (!duid) return
     if (segs == null || mem("vacRooms")[duid] == segs) return
     memPut("vacRooms", duid, segs)
+}
+
+// From each vacuum: room IDs differ from the last Rescan (true), or match again (false).
+void componentMapChanged(String dni, boolean changed) {
+    String duid = duidFor(dni)
+    if (duid && (mem("mapChanged")[duid] == true) != changed) memPut("mapChanged", duid, changed)
 }
 
 // Vacuums that Initialize together (hub start) are batched into one queued run.
@@ -883,9 +900,19 @@ private List tipsTopics() {
                 "<li><b>Rescan</b> on the main page also refreshes scenes, along with rooms.</li></ul>" +
                 "<p>This needs you to be signed in. If you're signed out, the list stays as it was.</p>" +
                 "<p>Renamed a room? It catches up overnight, or tap <b>Rescan vacuums and rooms</b> on the main page to update it now. Roborock limits how often this can run, so the button waits 5 minutes between scans.</p>" +
-                "<p><b>Multi-level homes:</b> room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app, then Rescan, to see the other floor's rooms.</p>" +
+                "<p><b>Multi-level homes:</b> room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app and the room list follows within a few minutes, or tap Rescan to update it now.</p>" +
+                "<p><b>Remapped your home?</b> See After a remap.</p>" +
                 "<p><b>mopMode</b> and <b>mopWaterMode</b> show the vacuum's saved settings. A one-time choice in the Roborock app (like a Deep+ route for one run) isn't saved, so it won't show here. " +
                 "Vacuums with a water flow slider (like the Saros) also show the slider number in <b>mopWaterLevel</b>.</p>"],
+        [id: "remap", label: "After a remap", title: "After you remap your home", group: "Using it", icon: "pi-map",
+            body: "<p>Remapping your home, or splitting and merging rooms, can give rooms new IDs. The integration updates its own list, but it can't change your rules.</p>",
+            checklist: [
+                [title: "1. Rescan", detail: "Tap <b>Rescan vacuums and rooms</b> on the main page. If you don't, the app notices changed room IDs within about 6 hours and shows a banner."],
+                [title: "2. Compare the IDs", detail: "Check the rooms on the vacuum's card against the IDs in your rules."],
+                [title: "3. Update Hubitat", detail: "Fix any rule, button, dashboard or app that uses an old ID. The vacuum device's <b>In Use By</b> list shows where to look."],
+                [title: "4. Test one room", detail: "Run <b>Vacuum Rooms</b> with one ID before your next scheduled clean."]
+            ],
+            warning: "<b>Why it matters:</b> a rule only stores the number. If 16 was Kitchen and is now Bedroom, that rule now cleans the Bedroom. Renaming a room doesn't change its ID, so your rules keep working."],
         [id: "mission", label: "Finished or recharging", title: "Telling a finished clean from a recharge stop", group: "Using it", icon: "pi-flag",
             body: "<p>On a big job the vacuum can head back to the dock to recharge, then pick up where it left off. While it charges, <b>state</b> reads <i>charging</i> and <b>switch</b> is off, " +
                 "exactly as after a finished clean. <b>mission</b> tells the two apart:</p>",

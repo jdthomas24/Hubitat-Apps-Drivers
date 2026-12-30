@@ -1,6 +1,6 @@
 # Roborock Integration for Hubitat
 
-> **Status: v1.1.4.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
+> **Status: v1.1.5.** Local control of Roborock vacuums. After a one-time sign-in, Hubitat talks straight to the vacuum on your network.
 
 ## What you get
 
@@ -88,10 +88,21 @@ Behind it is the vacuum's `in_cleaning` status field. A Qrevo MaxV charging part
 - **scenesList** shows your Roborock scenes. **Vacuum Scene** runs one through the Roborock cloud (the only command that does). Give it the scene's **name** (e.g. `After Dinner`, not case-sensitive) or its **ID**. A name survives rebuilding the scene (which gives it a new ID), an ID survives renaming it. Keep scene names unique.
 - **Room names and scenes stay current by themselves:** both are re-read from Roborock once a day (early morning). Scenes also refresh when you tap **Refresh** or **Initialize** on the vacuum (at most once every 5 minutes), and after a scene fails to run (usually a deleted one). Room names only change on the daily read or a Rescan, since Roborock limits how often they can be read. Needs you to be signed in; signed out, the last known names stay.
 - Renamed a room? It catches up overnight, or tap **Rescan vacuums and rooms** in the app to update it now (it refreshes scenes too). Roborock limits how often home data can be read, so Rescan waits 5 minutes between scans. If Roborock says there were too many requests (9002), wait an hour.
-- Multi-level homes: room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app, then Rescan.
+- Multi-level homes: room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app and the room list follows within a few minutes, or tap Rescan to update it now.
 - Rescan flags a vacuum that's no longer in your Roborock account (Not in your Roborock account on its card). Its device is kept until you turn off Include on its card and tap Done.
 - **mopMode** and **mopWaterMode** show the vacuum's saved settings, not a one-time choice made in the Roborock app for a single run.
 - Vacuums with a water flow slider (like the Saros) show the app's name in **mopWaterMode** and the slider number (1 to 30) in **mopWaterLevel**.
+
+### After a remap
+
+Remapping your home, or splitting and merging rooms, can give rooms new IDs. The integration updates its own list, but it can't change your rules.
+
+1. **Rescan:** tap **Rescan vacuums and rooms** on the app's main page. If you don't, the app notices changed room IDs within about 6 hours and shows a banner with your vacuum's name.
+2. **Compare the IDs:** check the rooms on the vacuum's card against the IDs in your rules.
+3. **Update Hubitat:** fix any rule, button, dashboard or app that uses an old ID. The vacuum device's **In Use By** list shows where to look.
+4. **Test one room** with **Vacuum Rooms** before your next scheduled clean.
+
+A rule only stores the number. If 16 was Kitchen and is now Bedroom, that rule now cleans the Bedroom. Renaming a room doesn't change its ID, so your rules keep working.
 
 ## Buttons
 

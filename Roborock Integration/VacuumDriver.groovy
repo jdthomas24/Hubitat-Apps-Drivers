@@ -56,6 +56,11 @@
      -1.1.4: mission (in progress / complete) follows in_cleaning, which stays set through a mid-job recharge
       or mop wash and drops to 0 when the job ends (Qrevo MaxV diagnostics, mluck). A job paused and left on the
       dock stays in progress until resumed or cancelled.
+     -1.1.5: remap check. Each floor's room list (room ID -> Roborock room, floor from map_status) is compared with the
+      one saved at the last Rescan (state.mapBase). An ID that moved to another room or went away flags the app
+      (state.mapFlags); new IDs alone don't. An unknown floor asks get_multi_maps_list once: an earlier map missing
+      from it means a remap, not another floor. The list is read after get_status, so its floor is known: every 6 h, on
+      connect, on a floor change and on Rescan (readRooms). An old name is kept only for the same Roborock room.
 */
 
 import groovy.transform.Field
@@ -64,7 +69,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.4"
+@Field static final String VERSION = "1.1.5"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
@@ -368,9 +373,17 @@ def diagReport() {
         "\nState: ${device.currentValue('state')} | Error: ${device.currentValue('error')} | Dock error: ${device.currentValue('dockError')}" +
         "\nget_status: ${J(dg.get_status)}" +
         "\nget_consumable: ${J(dg.get_consumable)}" +
-        "\nRooms mapped: ${rm != null ? rm.size() : 'no reply'} | Room names in account: ${((c.rooms ?: [:]) as Map).size()}" +
+        "\nRooms mapped: ${rm != null ? rm.size() : 'no reply'} | Room names in account: ${((c.rooms ?: [:]) as Map).size()} | Map: ${state.mapId ?: '?'}${state.mapFlags ? ' (changed)' : ''}" +
+        "\nget_room_mapping: ${J(dg.get_room_mapping)}" +
         "\nEND"
     parent ? parent.childLog("diag", device.displayName, out) : log.info(out)
+}
+
+// From the app after a Rescan: read the room IDs now and take them as the new normal.
+void readRooms() {
+    state.mapAck = true
+    state.lastRooms = 0L
+    if (session()) poll()   // offline: read on the next connect
 }
 
 def ping() {
@@ -445,10 +458,9 @@ def poll() {
     rpc("get_status")
     long n = now()
     if (n - ((state.lastConsumables ?: 0L) as long) > 3600000L) { state.lastConsumables = n; rpc("get_consumable") }
-    if (n - ((state.lastRooms ?: 0L) as long) > 21600000L) { state.lastRooms = n; rpc("get_room_mapping") }
 }
 
-private void rpc(String method, params = []) {
+private void rpc(String method, params = [], String why = null) {
     Map s = session()
     if (!s) return
     long ts = nowSec()
@@ -460,7 +472,7 @@ private void rpc(String method, params = []) {
     byte[] enc = s.ver == "L01" ? gcmEncrypt(pt, key(), ts, s.seq as long, rnd, s.cn as long, s.an as Long) : ecbEncrypt(pt, key(), ts)
     Map p = (pending[device.id] ?: [:]) as Map
     p.keySet().findAll { (n2(p[it].at) < now() - 30000L) }.each { p.remove(it) }
-    p[id] = [m: method, at: now()]
+    p[id] = [m: method, at: now(), why: why]
     pending[device.id] = p
     logD "Sending ${method}"
     send(frame(s.ver as String, s.seq as long, rnd, ts, 4, enc))
@@ -539,7 +551,7 @@ private void handleRpc(Map r) {
     switch (method) {
         case "get_status": if (res instanceof List && res) processStatus(res[0] as Map); break
         case "get_consumable": if (res instanceof List && res) processConsumables(res[0] as Map); break
-        case "get_room_mapping": processRooms(res as List); break
+        case "get_room_mapping": if (res instanceof List && (!res || res[0] instanceof List)) processRooms(res as List); break
         case "get_network_info":
             Map ni = (res instanceof List ? res[0] : res) as Map
             if (ni?.mac) sendIf("mac", ni.mac.toString().toUpperCase())
@@ -547,6 +559,7 @@ private void handleRpc(Map r) {
             break
         case null: logD "Reply to an unknown request: ${r}"; break
         default:
+            if (req?.why) { processMaps(res, req.why as String); break }
             if (res == ["ok"] || res == ["OK"] || res == 0) logN "${method} accepted"
             else if (res == "unknown_method" || res == ["unknown_method"])
                 logW "${method}: the vacuum doesn't know this command. Check the spelling against Tips & Troubleshooting${method in DOCK_ACTIONS.values() ? ', or your model may not support it locally' : ''}."
@@ -591,6 +604,7 @@ private void processStatus(Map r) {
         if (pc == 0 && ((r.clean_area ?: 0) as long) > 1 && !working) pc = 100
         sendIf("cleanPercent (%)", pc, null, "%")
     }
+    roomsDue(r.map_status)
     def seg = r.cleaning_info?.segment_id
     if (seg != null) sendIf("currentRoom", (seg as int) < 0 ? "none" : (roomName(seg as int) ?: seg.toString()))
     if (settings.tileEnable && device.currentValue("tile") == null) scheduleTile()   // first build, or after it was cleared
@@ -632,16 +646,83 @@ private void pct(String name, v, long full) {
     sendIf(name, left, null, "%")
 }
 
-// segMap is the vacuum's [segment, cloud room id] list. Names: the app's list, else the last known, else "Room N".
+// segMap is the vacuum's [segment, cloud room id] list. Names: the app's list, else that room's last known name, else "Room N".
 private void processRooms(List mapping) {
+    Map old = namesByRoom()
     state.segMap = (mapping ?: []).collect { [it[0].toString(), it[1].toString()] }
-    applyRooms((cfg().rooms ?: [:]) as Map)
+    applyRooms((cfg().rooms ?: [:]) as Map, old)
+    if (state.segMap && state.mapId != "none") checkMap(((state.mapId ?: "0") as String), (state.segMap as List).collectEntries { [(it[0]): it[1]] })
 }
 
-private void applyRooms(Map names) {
-    Map old = (state.segRooms ?: [:]) as Map
+// Last known names by Roborock room, so a remapped ID can't keep another room's name.
+private Map namesByRoom() {
+    Map segs = (state.segRooms ?: [:]) as Map
+    ((state.segMap ?: []) as List).findAll { segs[it[0]] && segs[it[0]] != "Room ${it[0]}".toString() }.collectEntries { [(it[1]): segs[it[0]]] }
+}
+
+// map_status >> 2 is the loaded map (floor); 63 means none. A floor change reads that floor's rooms right away.
+private void roomsDue(mapStatus) {
+    boolean moved = false
+    if (mapStatus != null) {
+        int m = (mapStatus as int) >> 2
+        String id = m == 63 ? "none" : m.toString()
+        moved = state.mapId != null && state.mapId != id && id != "none"
+        state.mapId = id
+    }
+    long n = now()
+    if (moved || n - ((state.lastRooms ?: 0L) as long) > 21600000L) { state.lastRooms = n; rpc("get_room_mapping") }
+}
+
+private void checkMap(String map, Map cur) {
+    Map base = ((state.mapBase ?: [:]) as Map) + [:]
+    Map flags = ((state.mapFlags ?: [:]) as Map) + [:]
+    if (state.mapAck) {
+        flags.each { k, v -> if (v instanceof Map) base[k] = v }   // floors flagged earlier: the list last seen there
+        base[map] = cur
+        state.remove("mapAck")
+        state.mapBase = base
+        setMapFlags([:])
+        if (base.size() > 1) rpc("get_multi_maps_list", [], "prune")
+        return
+    }
+    Map was = base[map] as Map
+    if (!was) {
+        boolean first = !base
+        base[map] = cur
+        state.mapBase = base
+        if (!first) rpc("get_multi_maps_list", [], "new")
+        return
+    }
+    if (was.any { k, v -> cur[k] != v }) flags[map] = cur
+    else {
+        if (cur != was) { base[map] = cur; state.mapBase = base }   // only new IDs
+        if (flags[map] instanceof Map) flags.remove(map)            // back to how it was
+    }
+    setMapFlags(flags)
+}
+
+// Drops maps the vacuum no longer has. "new": one of them missing means the new map replaced it.
+private void processMaps(res, String why) {
+    def info = res instanceof List && res && res[0] instanceof Map ? res[0].map_info : null
+    if (!(info instanceof List) || !info) { logD "No map list from the vacuum (${why})"; return }
+    List have = info.collect { it.mapFlag?.toString() }
+    Map base = (state.mapBase ?: [:]) as Map
+    Map keep = base.findAll { k, v -> k in have || k == state.mapId }
+    if (keep.size() == base.size()) return
+    state.mapBase = keep
+    if (why == "new") setMapFlags(((state.mapFlags ?: [:]) as Map) + [(state.mapId as String): "replaced"])
+}
+
+private void setMapFlags(Map flags) {
+    if (flags && !state.mapFlags) logW "The vacuum's map changed, so room IDs may be different. Tap Rescan vacuums and rooms in the app, then check any rules that use room IDs."
+    if (flags) state.mapFlags = flags else state.remove("mapFlags")
+    parent?.componentMapChanged(device.deviceNetworkId, flags ? true : false)
+}
+
+private void applyRooms(Map names, Map old = null) {
+    if (old == null) old = namesByRoom()
     Map segs = [:]
-    ((state.segMap ?: []) as List).each { m -> segs[m[0]] = names[m[1]] ?: old[m[0]] ?: "Room ${m[0]}" }
+    ((state.segMap ?: []) as List).each { m -> segs[m[0]] = names[m[1]] ?: old[m[1]] ?: "Room ${m[0]}".toString() }
     state.segRooms = segs
     sendIf("roomsList", roomsText(segs))
     parent?.componentRooms(device.deviceNetworkId, segs)
