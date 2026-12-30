@@ -39,8 +39,8 @@
       keeps the first that knows it. A picked region is tried first, then the others. The server found shows
       under the email once signed in. Lookup is redone when the email or Region changes.
      -1.1.4: Finished or recharging tip (mission attribute, with the in_cleaning data behind it).
-     -1.1.5: a vacuum whose room IDs changed (remap) reports it through componentMapChanged(); the banner and its card
-      say so until a Rescan. Rescan also has each vacuum read its room IDs again. After a remap tip.
+     -1.1.6 (includes unreleased 1.1.5): a vacuum whose room IDs changed (remap) reports it through componentMapChanged(); the banner and its card
+      say so until a Rescan. Rescan also has each vacuum read its room IDs again. After a remap tip. Rescan only asks for an IP when a vacuum has none.
 */
 
 import groovy.transform.Field
@@ -50,7 +50,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.1.5"
+@Field static final String APP_VERSION = "1.1.6"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
@@ -393,7 +393,9 @@ private void scan() {
     }
     state.scenes = scenes
     state.scenesLast = last
-    state.msg = "Found ${devs.size()} vacuum${devs.size() == 1 ? '' : 's'}. Enter the IP addresses below, then tap <b>Done</b>." +
+    List noIp = found.findAll { settings["inc_${it.duid}"] != false && !settings["ip_${it.duid}"] }.collect { esc(vacName(it)) }
+    state.msg = "Found ${devs.size()} vacuum${devs.size() == 1 ? '' : 's'}. " +
+        (noIp ? "Enter the IP address for ${noIp.join(', ')} below, then tap <b>Done</b>." : "Rooms and scenes are up to date.") +
         (gone ? " ${gone.collect { esc(vacName(it)) }.join(', ')} ${gone.size() == 1 ? 'is' : 'are'} no longer in your Roborock account." : "")
     logN "Scan found ${devs.collect { it.name }.join(', ') ?: 'no vacuums'}"
     if (mem("mapChanged").any { it.value == true }) state.msg += " Room IDs update in a few seconds. If your map changed, check any rules that use room IDs."

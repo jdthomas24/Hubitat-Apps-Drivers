@@ -1,15 +1,17 @@
-**Release: Roborock Integration v1.1.5**
+**Release: Roborock Integration v1.1.6**
 The app now tells you when a remap changed your vacuum's room IDs.
 
 **Problem:**
 - Remapping your home can give rooms new IDs. Nothing told you, so a rule could clean the wrong room.
 - Rescan updated room names but didn't ask the vacuum for its room IDs. Those could take up to 6 hours.
 - Until the new names came in, a changed ID could still show the old room's name.
+- Every Rescan told you to enter IP addresses and tap Done, even when your vacuums were already set up.
 
 **The Fix:**
 - New **map changed** banner with your vacuum's name, and a tag on its card. It clears after a Rescan. Renaming a room or switching floors doesn't set it off.
 - **Rescan vacuums and rooms** now reads the room IDs from each vacuum too.
 - An old name is only kept if it's the same room. Otherwise it shows as "Room 16" until the real name arrives.
+- Rescan only asks for an IP address when a vacuum doesn't have one.
 - Multi-level homes: the room list follows a floor change within a few minutes.
 - New **After a remap** tip (Tips & Troubleshooting, Using it) and README section. Diagnostics now includes the vacuum's room ID list.
 

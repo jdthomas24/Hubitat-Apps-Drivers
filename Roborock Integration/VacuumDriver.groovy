@@ -56,7 +56,7 @@
      -1.1.4: mission (in progress / complete) follows in_cleaning, which stays set through a mid-job recharge
       or mop wash and drops to 0 when the job ends (Qrevo MaxV diagnostics, mluck). A job paused and left on the
       dock stays in progress until resumed or cancelled.
-     -1.1.5: remap check. Each floor's room list (room ID -> Roborock room, floor from map_status) is compared with the
+     -1.1.6 (includes unreleased 1.1.5): remap check. Each floor's room list (room ID -> Roborock room, floor from map_status) is compared with the
       one saved at the last Rescan (state.mapBase). An ID that moved to another room or went away flags the app
       (state.mapFlags); new IDs alone don't. An unknown floor asks get_multi_maps_list once: an earlier map missing
       from it means a remap, not another floor. The list is read after get_status, so its floor is known: every 6 h, on
@@ -69,7 +69,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.5"
+@Field static final String VERSION = "1.1.6"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
