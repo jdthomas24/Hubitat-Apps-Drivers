@@ -1,20 +1,23 @@
-**Release: Battery Monitor 2.0 v2.8.4**
-Replacement history is easier to read, and you can log a new battery right from it.
+**Release: Battery Monitor 2.0 v2.8.5**
+Easier to read, and easier to log a new battery.
 
 **Problem:**
-- Logging a replacement by hand was buried under Device management, then Device actions, then finding the device in the list.
-- Replacement history listed every change, so a device showed up once for each battery it ever had.
-- After a big jump in battery level, the app waits for a newer report (or up to 12 hours) before logging a replacement on its own. Logging it by hand during that wait didn't cancel it, so the same battery change could be logged twice.
+- Good, Fair and Poor were used for both the battery level and its health, so one battery could be "Good" and "Poor" at once.
+- Logging a battery by hand was hard to find, and could end up in the history twice.
+- After a battery change, nothing showed that the app had noticed it.
 
 **The Fix:**
-- **Replacement history** now shows **one line per device**: its level now, when the battery went in, how long it's been in use, and how long the **last battery** lasted. Every entry is still kept, and **See every past battery for a device** above the list opens the full history.
-- **Log or reset a battery** is at the top of the same page. Pick the device, then **Log replacement** (new battery) or **Reset drain history** (same battery, start its numbers over).
-- Logging by hand clears the wait for that device, so the automatic entry no longer follows. This applies to the history page, Device actions and Bulk actions.
-- A dead battery (5% or below) logged by hand before the device reports its new level is no longer logged again when that report comes in over the next 3 days.
-- The same buttons are still in Device actions.
+- **Plain words.** The level is a colored percentage. **Health** is now **Drain**, and it's either **Normal** or **High** (take a look). New devices show **Learning**. **Time left** has its own column.
+- **Draining faster lately** replaces Moderate Drain and Heavy Drain. It was fine before, and something changed.
+- **New battery detected, will log automatically.** A new tag shows the app has seen your new battery, so you don't have to wonder.
+- **Replacement history** shows one line per device, with how long the last battery lasted. Tap the days to see older ones.
+- **Log a replacement** or **reset drain history** at the top of that same page. Logging by hand no longer creates a second entry.
+- **Auto-detection** is now under **Settings** on the main page.
+- The tips, notifications and web portal use the same words.
 
 **Action needed:**
-Update through HPM. No Done needed. If you already have a double entry, delete the newer one from the Replacement history page.
+Update through HPM. No Done needed. Your settings and history carry over, and the same devices count as high drain.
+If a rule reads the text of Battery Monitor's notifications, check it. Poor, Fair, Good and Excellent now read "Low (25% or less)", "26 to 70%", "71 to 99%" and "Full (100%)".
 
 ---
 

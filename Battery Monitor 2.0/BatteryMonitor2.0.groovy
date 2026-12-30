@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.4
+ * Version: 2.8.5
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,7 +8,9 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
- * v2.8.4 -- Replacement history shows one row per device: current level, the battery in use and how long the last one
+ * v2.8.5 -- Plain wording, display only (health() and trend values are unchanged): drain reads Normal, High or
+ *    Learning, levels are a colored %. Tag for a new battery that is detected but not logged yet. Past
+ *    batteries open in the history list. Auto-detection moved to Settings. Replacement history shows one row per device: current level, the battery in use and how long the last one
  *    lasted. Display only, every entry is still stored. Reset drain history added to the same page.
  * v2.8.2 -- Log a replacement from the Replacement history page. A manual entry clears any staged
  *    auto-detection for that device, so one battery change can't be logged twice.
@@ -49,17 +51,17 @@ definition(
     name: "Battery Monitor 2.0",
     namespace: "jdthomas24",
     author: "Jdthomas24",
-    description: "Advanced Hubitat battery monitoring with analytics, trends and replacement tracking. Recurring scan schedule, confidence-weighted health, EWMA smoothing.",
+    description: "Advanced Hubitat battery monitoring with analytics, trends and replacement tracking. Recurring scan schedule, plain drain ratings, EWMA smoothing.",
     category: "Convenience",
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.4",
+    version: "2.8.5",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.4"
+@Field static final String APP_VERSION = "2.8.5"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -458,13 +460,13 @@ def mainPage() {
         section(title: "<b>Reports</b>", sectionClass: "app-ui-links bm-cards bm-cards-primary") {
             href(name: "toSummary", page: "summaryPage",
                  title: "<i class='fa-solid fa-chart-simple' aria-hidden='true'></i>Summary and trends",
-                 description: "Levels, health, drain, and what needs attention", width: 4, style: "margin:8px;")
+                 description: "Levels, drain, and what needs attention", width: 4, style: "margin:8px;")
             href(name: "toHistory", page: "historyPage",
                  title: "<i class='fa-solid fa-clock-rotate-left' aria-hidden='true'></i>Replacement history",
                  description: "Log a new battery, see how long each lasted", width: 4, style: "margin:8px;")
             href(name: "toDevManage", page: "deviceManagePage",
                  title: "<i class='fa-solid fa-screwdriver-wrench' aria-hidden='true'></i>Device management",
-                 description: "Types, replacements, bulk actions, detection", width: 4, style: "margin:8px;")
+                 description: "Battery types, ignore, and bulk actions", width: 4, style: "margin:8px;")
         }
 
         section(title: "<b>Settings</b>", sectionClass: "app-ui-links bm-settings") {
@@ -476,6 +478,10 @@ def mainPage() {
             href(name: "toDevices", page: "devicesPage",
                  title: "<i class='fa-solid fa-list-check' aria-hidden='true'></i>Monitored devices",
                  description: devCount ? "${devCount} selected" : stOff("None selected"),
+                 width: 12, style: "margin:0;")
+            href(name: "toDetection", page: "detectionSettingsPage",
+                 title: "<i class='fa-solid fa-magnifying-glass' aria-hidden='true'></i>Auto-detection",
+                 description: "New battery at +${settings?.detectionMinJump ?: 30}%, Li-ion cliff alerts",
                  width: 12, style: "margin:0;")
             href(name: "toNotifications", page: "notificationsPage",
                  title: "<i class='fa-solid fa-bell' aria-hidden='true'></i>Notifications",
@@ -515,7 +521,7 @@ def devicesPage() {
     dynamicPage(name: "devicesPage", title: "Monitored Devices", install: false) {
         section {
             paragraph rawHtml: true, bmPageCss() +
-                "<div class='bm-hint'>Choose the battery devices to track for trends, health, and notifications.</div>"
+                "<div class='bm-hint'>Choose the battery devices to track for levels, drain, and notifications.</div>"
             input "autoDevices", "capability.battery",
                   title: "Battery devices to monitor",
                   multiple: true,
@@ -563,10 +569,10 @@ def notificationsPage() {
                 }
             }
             section("<b>What to include</b>") {
-                input "notifyPoor",      "bool", title: "🔴 Poor (≤25%)",       defaultValue: true,  width: 4
-                input "notifyFair",      "bool", title: "🟠 Fair (26–70%)",     defaultValue: true,  width: 4
-                input "notifyGood",      "bool", title: "🟢 Good (71–99%)",     defaultValue: false, width: 4
-                input "notifyExcellent", "bool", title: "🟢 Excellent (100%)",  defaultValue: false, width: 4
+                input "notifyPoor",      "bool", title: "🔴 Low (25% or less)", defaultValue: true,  width: 4
+                input "notifyFair",      "bool", title: "🟠 26 to 70%",         defaultValue: true,  width: 4
+                input "notifyGood",      "bool", title: "🟢 71 to 99%",         defaultValue: false, width: 4
+                input "notifyExcellent", "bool", title: "🟢 Full (100%)",       defaultValue: false, width: 4
                 input "notifyHighDrain", "bool", title: "⚠️ High drain",        defaultValue: true,  width: 4
                 input "notifyStale",     "bool", title: "⚠️ Stale devices",     defaultValue: true,  width: 4
                 input "suppressEmptyReport",  "bool", title: "🔕 Skip when nothing to report", defaultValue: false, width: 4
@@ -758,16 +764,16 @@ def scheduledSummary() {
     if (!devList) return false
 
     def categories = [
-        "🔴 Poor":      [list: [], enabled: notifyPoor      != null ? notifyPoor      : true],
-        "🟠 Fair":      [list: [], enabled: notifyFair      != null ? notifyFair      : true],
-        "🟢 Good":      [list: [], enabled: notifyGood      != null ? notifyGood      : false],
-        "🟢 Excellent": [list: [], enabled: notifyExcellent != null ? notifyExcellent : false]
+        "🔴 Low (25% or less)": [list: [], enabled: notifyPoor      != null ? notifyPoor      : true],
+        "🟠 26 to 70%": [list: [], enabled: notifyFair      != null ? notifyFair      : true],
+        "🟢 71 to 99%": [list: [], enabled: notifyGood      != null ? notifyGood      : false],
+        "🟢 Full (100%)": [list: [], enabled: notifyExcellent != null ? notifyExcellent : false]
     ]
 
     devList.each { device ->
         if (isBatteryDead(device)) return
         def lvl = device.currentValue("battery") != null ? device.currentValue("battery").toInteger() : 100
-        def cat = lvl >= 100 ? "🟢 Excellent" : lvl > 70 ? "🟢 Good" : lvl > 25 ? "🟠 Fair" : "🔴 Poor"
+        def cat = lvl >= 100 ? "🟢 Full (100%)" : lvl > 70 ? "🟢 71 to 99%" : lvl > 25 ? "🟠 26 to 70%" : "🔴 Low (25% or less)"
         categories[cat].list << [device: device, name: device.displayName.trim(), level: lvl]
     }
 
@@ -779,11 +785,10 @@ def scheduledSummary() {
 
     def highDrainList = devList.findAll { device ->
         if (isBatteryDead(device)) return false
-        def h = health(device)
-        (h == "Poor" || h == "Fair") && getDrain(device) > 1.5
+        isHighDrain(device)
     }.collect { device ->
         def lvl = device.currentValue("battery") != null ? device.currentValue("battery").toInteger() : 100
-        [name: device.displayName.trim(), level: lvl, health: health(device), drain: displayDrain(device)]
+        [name: device.displayName.trim(), level: lvl, drain: displayDrain(device)]
     }.sort { a, b -> a.level != b.level ? a.level <=> b.level : a.name <=> b.name }
 
     def deadBatteryList = devList.findAll { isBatteryDead(it) }.collect { device ->
@@ -819,7 +824,7 @@ def scheduledSummary() {
             if (data.list) {
                 body += "\n${cat}:\n"
                 data.list.each { dev ->
-                    if (cat == "🔴 Poor") {
+                    if (cat == "🔴 Low (25% or less)") {
                         def info    = getCatalogBatteryInfo(dev.device)
                         def infoStr = info ? " (${info})" : ""
                         body += "• ${dev.level}% ${dev.name}${infoStr}\n"
@@ -835,10 +840,10 @@ def scheduledSummary() {
 
     if (notifyHighDrain != null ? notifyHighDrain : true) {
         if (highDrainList) {
-            body += "\n⚠️ High Drain (Fair/Poor):\n"
-            highDrainList.each { dev -> body += "• ${dev.health} (${dev.drain}%) ${dev.name} (${dev.level}%)\n" }
+            body += "\n⚠️ High Drain:\n"
+            highDrainList.each { dev -> body += "• ${dev.drain}%/day ${dev.name} (${dev.level}%)\n" }
         } else {
-            body += "\n⚠️ High Drain (Fair/Poor): None\n"
+            body += "\n⚠️ High Drain: None\n"
         }
     }
 
@@ -892,7 +897,7 @@ def scheduledSummary() {
     if (settings?.pushoverDevices) settings.pushoverDevices.each { it.deviceNotification(pushoverBody) }
     if (settings?.notifyDevices)   notifyDevices.each { it.deviceNotification(plainBody) }
 
-    def poorCount  = categories["🔴 Poor"]?.list?.size() ?: 0
+    def poorCount  = categories["🔴 Low (25% or less)"]?.list?.size() ?: 0
     def staleCount = staleDevices?.size() ?: 0
     def deadCount  = deadBatteryList?.size() ?: 0
     return true
@@ -1325,6 +1330,22 @@ def health(device) {
     return "Poor"
 }
 
+/** Same rule the high drain count and notification use. */
+private boolean isHighDrain(device) {
+    def h = health(device)
+    return (h == "Poor" || h == "Fair") && getDrain(device) > 1.5
+}
+
+/** What users see. health() keeps its internal values. */
+private String drainWord(device) {
+    if (isBatteryDead(device)) return "Dead"
+    if (health(device) == "Pending") return "Learning"
+    return isHighDrain(device) ? "High" : "Normal"
+}
+private String drainTone(String w) { w == "Normal" ? "green" : w == "High" ? "amber" : w == "Dead" ? "red" : "gray" }
+
+private String timeLeftText(Integer est) { est == null ? "" : est >= 365 ? "365+ days" : daysText(Math.max(1, est)) }
+
 def getHealthDisplay(device) {
     def h       = health(device)
     def hist    = state.history?.get(device.id)
@@ -1348,9 +1369,7 @@ def getHealthDisplay(device) {
         return "<span style='color:#94a3b8; font-size:11px;'>⏳ ${Math.min(samples, minSamples)}/${minSamples} samples &nbsp;·&nbsp; ${Math.min(daysSinceReplaced, minDays)}/${minDays} days</span>"
     }
 
-    def colorMap = ["Excellent": "#22c55e", "Good": "#22c55e", "Fair": "#f97316", "Poor": "#ef4444"]
-    def color    = colorMap[h] ?: "#94a3b8"
-    return "<span style='color:${color};font-weight:bold;'>${h}</span>"
+    return "<b>${drainWord(device)}</b>"
 }
 
 // ============================================================
@@ -1441,8 +1460,7 @@ def formatInactive(ts) {
 def getBatteryLevelDisplay(level, device = null) {
     if (device && isBatteryDead(device)) return "<span style='color:#ef4444;'>🪫 Dead</span>"
     level = (level instanceof Number ? level : null) != null ? level : 100
-    def cat = level >= 100 ? "🟢 Excellent" : level > 70 ? "🟢 Good" : level > 25 ? "🟠 Fair" : "🔴 Poor"
-    def label = "${cat} (${level}%)"
+    def label = "${level > 70 ? "🟢" : level > 25 ? "🟠" : "🔴"} ${level}%"
     def data         = (device && state.history?.containsKey(device.id)) ? safeHistory(device) : null
     def showTag      = data?.justReplaced == true
     def replacedTime = data?.replacedTime
@@ -1681,9 +1699,9 @@ def summaryPage() {
 
         section("<b>📖 Legend</b>", hideable: true, hidden: true) {
             paragraph "<div class='p-message p-message-info app-message' style='font-size:13px;'>" +
-                      "<b>Pending</b> = still learning; drain and life fill in once enough samples are collected. <b>Dead</b> = confirmed dead, replace now.<br><br>" +
-                      "<b>Health</b>: Excellent/Good = healthy &nbsp;·&nbsp; Fair = elevated drain, worth watching &nbsp;·&nbsp; Poor = high drain, replace soon. " +
-                      "A ⚠ note under health means the recent trend is worse than the long-term rating.<br><br>" +
+                      "<b>Battery</b>: green over 70% &nbsp;·&nbsp; orange 26 to 70% &nbsp;·&nbsp; red 25% or less. <b>Dead</b> = confirmed dead, replace now.<br><br>" +
+                      "<b>Drain</b>: Normal = nothing to do &nbsp;·&nbsp; High = draining faster than it should, take a look &nbsp;·&nbsp; Learning = needs about a week of data. " +
+                      "<b>⚠ Draining faster lately</b> = it was fine before, something changed.<br><br>" +
                       "<b>&lt;0.01%/day</b> = very slow drain, normal for smoke and CO detectors.<br><br>" +
                       "Tap a count at the top to filter, a column header to sort, or search by name. <b>Issues only</b> hides devices with nothing flagged and is remembered in this browser." +
                       "</div>"
@@ -1716,9 +1734,8 @@ private List buildSummaryRows() {
             def trend   = state.trend?.get(device.id) ?: "Stable"
             def hR      = healthRank[r.h] ?: 2
             def tR      = trendRank[trend] ?: 1
-            if (!r.dead && r.h != "Pending" && (hR >= 3 || tR > hR)) {
-                r.trendNote = [label: trend == "Moderate" ? "Moderate Drain" : trend, warn: tR > hR, heavy: trend == "Heavy Drain"]
-            }
+            r.faster    = !r.dead && r.h != "Pending" && tR > hR
+            r.confirming = isConfirming(device)
             if (!r.dead && r.h == "Pending") r.pendingNote = getHealthDisplay(device)
             r.seedNote  = !r.dead && r.h != "Pending" && seededRecently(device)
         } catch (e) {
@@ -1782,8 +1799,6 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
     int nLow   = rows.count { it.low }
     int nDrain = rows.count { it.highDrain }
     int nStale = rows.count { it.stale }
-    def hTone  = [Excellent: "green", Good: "green", Fair: "amber", Poor: "red", Dead: "red", Pending: "gray"]
-    def hRank  = [Dead: 5, Poor: 4, Fair: 3, Good: 2, Excellent: 1, Pending: 0]
 
     def nameLink = { r ->
         portal ? "<span class='bm-devname'>${bmEsc(r.name)}</span>" : hubLink("/device/edit/${r.dev.id}", bmEsc(r.name))
@@ -1912,9 +1927,9 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
 <table class='bm-table'>
 <thead><tr>
   <th class='bm-th' data-k='name' style='width:34%;'>Device</th>
-  <th class='bm-th' data-k='level' style='width:16%;'>Battery</th>
-  <th class='bm-th' data-k='health' style='width:18%;'>Health</th>
-  <th class='bm-th' data-k='drain' style='width:17%;'>Drain and life</th>
+  <th class='bm-th' data-k='level' style='width:15%;'>Battery</th>
+  <th class='bm-th' data-k='drain' style='width:22%;'>Drain</th>
+  <th class='bm-th' data-k='est' style='width:14%;'>Time left</th>
   <th class='bm-th' data-k='seen' style='width:15%;'>Last seen</th>
 </tr></thead>
 <tbody id='bmBody'>
@@ -1930,36 +1945,34 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
         def meta = ""
         if (r.type) meta += bmPill(bmEsc(r.type), "gray")
         if (r.replaced) meta += bmPill("✓ Replaced", "blue")
+        if (r.confirming) meta += confirmTag()
         def nameCell = "${nameLink(r)}${meta}"
 
         def barColor = r.level > 70 ? "#22a045" : r.level > 25 ? "#e08a00" : "#d93025"
         def battCell = "<span class='bm-bar'><span style='width:${Math.max(0, Math.min(100, r.level))}%;background:${barColor};'></span></span>" +
-            (r.dead ? "<span class='bm-c-red'>${r.level}%</span>" : "${r.level}%")
+            "<span class='${r.dead || r.level <= 25 ? "bm-c-red" : r.level <= 70 ? "bm-c-amber" : "bm-c-green"}'>${r.level}%</span>"
 
-        def healthCell = bmPill(r.h, hTone[r.h] ?: "gray")
-        if (r.pendingNote) healthCell += "<div class='bm-note'>${r.pendingNote}</div>"
-        if (r.seedNote) healthCell += "<div class='bm-note bm-muted'>From last battery</div>"
-        if (r.trendNote) {
-            def c = r.trendNote.heavy ? "bm-c-red" : r.trendNote.label == "Stable" ? "bm-c-green" : "bm-c-amber"
-            healthCell += "<div class='bm-note ${c}'>${r.trendNote.warn ? '⚠ ' : ''}${r.trendNote.label}</div>"
-        }
-
-        def drainCell = r.dead ? "<span class='bm-muted'>—</span>" :
-            r.h == "Pending" ? "<span class='bm-muted'>Learning</span>" :
-            "${fmtDrain(r.drain)}%/day<span class='bm-muted'> · ${r.est != null ? r.est + 'd' : '—'}</span>"
+        def word      = r.dead ? "Dead" : r.h == "Pending" ? "Learning" : r.highDrain ? "High" : "Normal"
+        def drainCell = bmPill(word, drainTone(word))
+        if (word in ["Normal", "High"]) drainCell += " <span class='bm-muted'>${fmtDrain(r.drain)}%/day</span>"
+        if (r.pendingNote) drainCell += "<div class='bm-note'>${r.pendingNote}</div>"
+        if (r.seedNote) drainCell += "<div class='bm-note bm-muted'>From last battery</div>"
+        if (r.faster) drainCell += "<div class='bm-note bm-c-amber'>⚠ Draining faster lately</div>"
+        def leftCell  = r.dead ? "" : r.est != null ? timeLeftText(r.est as Integer) : "<span class='bm-muted'>Not yet</span>"
 
         def seenCell = seenText(r) + (r.stale ? bmPill("Stale", "amber") : "")
 
         def sortLevel  = r.dead ? -1 : r.level
         def sortDrain  = (r.dead || r.h == "Pending") ? -1 : (r.drain as double)
+        def sortEst    = r.dead ? 0 : r.est != null ? r.est : 99999
         def sortSeen   = r.actMs ? ((nowMs - (r.actMs as Long)) / 1000).toLong() : 999999999L
 
         sb << "<tr class='bm-row' data-name=\"${bmEsc(r.name.toLowerCase())}\" data-level='${sortLevel}' " +
-              "data-health='${hRank[r.h] ?: 0}' data-drain='${sortDrain}' data-seen='${sortSeen}' data-flags='${flags.join(' ')}'>" +
+              "data-est='${sortEst}' data-drain='${sortDrain}' data-seen='${sortSeen}' data-flags='${flags.join(' ')}'>" +
               "<td data-label='Device'>${nameCell}</td>" +
               "<td data-label='Battery'>${battCell}</td>" +
-              "<td data-label='Health'>${healthCell}</td>" +
-              "<td data-label='Drain and life'>${drainCell}</td>" +
+              "<td data-label='Drain'><div>${drainCell}</div></td>" +
+              "<td data-label='Time left'>${leftCell}</td>" +
               "<td data-label='Last seen'>${seenCell}</td></tr>"
     }
     sb << """
@@ -2006,7 +2019,7 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
   });
   [].forEach.call(document.querySelectorAll('.bm-th'), function(t){
     t.addEventListener('click', function(){
-      var nk = t.getAttribute('data-k'); asc = (nk === k) ? !asc : (nk !== 'health' && nk !== 'drain'); k = nk; draw();
+      var nk = t.getAttribute('data-k'); asc = (nk === k) ? !asc : (nk !== 'drain'); k = nk; draw();
     });
   });
   document.getElementById('bmSearch').addEventListener('input', draw);
@@ -2093,8 +2106,7 @@ private void markRestored(device) {
 private String deviceStatusColor(device) {
     try {
         if (isBatteryDead(device) || currentLevel(device) <= 25) return "#d93025"
-        def h = health(device)
-        if (((h == "Poor" || h == "Fair") && getDrain(device) > 1.5) || isStale(device)) return "#e08a00"
+        if (isHighDrain(device) || isStale(device)) return "#e08a00"
     } catch (e) { }
     return "#22a045"
 }
@@ -2179,6 +2191,8 @@ private String bmPageCss() {
   }
   .bm-btn button:hover { background: var(--surface-hover, #f3f6fa); }
   .bm-btn-primary button { background: #1a73e8 !important; color: #fff !important; border-color: var(--hubitat-link-color, #1a73e8) !important; }
+  .bm-past summary { cursor: pointer; color: var(--hubitat-link-color, #1565c0); }
+  .bm-past div { font-size: 13px; color: var(--text-color-secondary, #6b7280); padding-top: 3px; white-space: nowrap; }
   .bm-btn-danger button { color: var(--hubitat-validation-color, #b42318) !important; }
   .bm-table { width: 100%; border-collapse: collapse; font-size: 14px; }
   .bm-table th { font-size: 12px; font-weight: 600; color: var(--text-color-secondary, #6b7280); text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--surface-border, #e3e6ea); }
@@ -2299,6 +2313,23 @@ private Integer daysInUse(Map r) {
 
 private String daysText(Integer d) { d == null ? "" : d <= 0 ? "Today" : "${d} day${d == 1 ? '' : 's'}" }
 
+/** A new battery was detected and is waiting on a newer report or the 12h hold. */
+private boolean isConfirming(device) {
+    def p = state.pendingReplacement?.get(device.id)
+    return p?.stagedAt != null && now() - (p.stagedAt as Long) <= CONFIRM_WINDOW_MS
+}
+
+private String confirmTag() { "<div style='margin:3px 0 0 -4px;'>${bmPill('New battery detected, will log automatically', 'amber')}</div>" }
+
+/** How long the last battery lasted; opens to list every earlier one. reps = one device, newest first. */
+private String pastBatteriesHtml(List reps) {
+    def past = reps.drop(1).collect { [r: it, days: lastedDays(it, reps)] }.findAll { it.days != null }
+    if (!past) return ""
+    def txt = { Integer n -> n > 0 ? daysText(n) : "Under a day" }
+    return "<details class='bm-past'><summary><b>${txt(past[0].days)}</b></summary>" +
+        past.collect { "<div>In ${displayDate(it.r)}, lasted ${txt(it.days).toLowerCase()}</div>" }.join("") + "</details>"
+}
+
 private String lastedCell(Map r, List all) {
     if (r?.type == "restored") return "<span class='bm-muted'>—</span>"
     Integer d = lastedDays(r, all)
@@ -2398,9 +2429,6 @@ def deviceManagePage(Map params = [:]) {
                  title: "<i class='fa-solid fa-battery-half' aria-hidden='true'></i>Battery types",
                  description: untyped ? "${untyped} device${untyped == 1 ? '' : 's'} need a type" : "All devices have a type",
                  width: 6, style: "margin:8px;"
-            href name: "toDetectionSettings", page: "detectionSettingsPage",
-                 title: "<i class='fa-solid fa-magnifying-glass' aria-hidden='true'></i>Auto-detection",
-                 description: "Replacement detection and Li-ion cliff alerts", width: 6, style: "margin:8px;"
         }
         if (ignoredNames) {
             section {
@@ -2680,21 +2708,21 @@ def deviceActionsPage(params) {
             def isIgn   = ignoredIds.contains(idStr)
             def dead    = isBatteryDead(device)
             def lvl     = currentLevel(device)
-            def h       = dead ? "Dead" : health(device)
-            def hTone   = [Excellent: "green", Good: "green", Fair: "amber", Poor: "red", Dead: "red", Pending: "gray"]
-            def pills   = bmPill(h, hTone[h] ?: "gray")
+            def word    = drainWord(device)
+            def pills   = bmPill(word in ["Normal", "High"] ? "${word} drain" : word, drainTone(word))
+            if (isConfirming(device)) pills += bmPill("New battery detected, will log automatically", "amber")
             if (isStale(device)) pills += bmPill("Stale", "amber")
             if (isIgn) pills += bmPill("Ignored", "gray")
             def cliffOn = isCliffEnabled(device)
             def est     = estDays(device)
-            def drainTx = dead ? "—" : h == "Pending" ? "Learning" : "${fmtDrain(getDrain(device))}%/day · ${est != null ? est + 'd' : '—'}"
+            def drainTx = dead ? "Dead" : word == "Learning" ? "Learning" : "${fmtDrain(getDrain(device))}%/day${est != null ? ' · ' + timeLeftText(est as Integer) : ''}"
             def name    = bmEsc(device.displayName)
 
             paragraph rawHtml: true, """
 <div class='bm-da-head'><div class='bm-da-title'>${name}</div><div style='white-space:nowrap;'>${pills}</div></div>
 <div class='bm-stats'>
   <div class='bm-stat'><div class='bm-stat-label'>Battery</div><div class='bm-stat-num'>${lvl}%</div></div>
-  <div class='bm-stat'><div class='bm-stat-label'>Drain and life</div><div class='bm-stat-num'>${drainTx}</div></div>
+  <div class='bm-stat'><div class='bm-stat-label'>Drain and time left</div><div class='bm-stat-num'>${drainTx}</div></div>
   <div class='bm-stat'><div class='bm-stat-label'>Cliff detection</div><div class='bm-stat-num' style='color:${cliffOn ? "var(--hubitat-success-color, #1e7b34)" : "var(--text-color-secondary, #6b7280)"};'>${cliffOn ? "On" : "Off"}</div></div>
 </div>
 ${bmMsgHtml(msg)}
@@ -2757,7 +2785,7 @@ private void runDeviceAction() {
         if (p.action == "replace") {
             def lvl = currentLevel(device)
             logReplacement(device, lvl, true)
-            state.daMessage = [tone: "ok", text: "Replacement logged for <b>${name}</b> at ${lvl}%. Health reset to Pending.".toString()]
+            state.daMessage = [tone: "ok", text: "Replacement logged for <b>${name}</b> at ${lvl}%.".toString()]
         } else if (p.action == "reset") {
             resetDrainHistory(device)
             state.daMessage = [tone: "ok", text: "Drain history reset for <b>${name}</b>. No replacement logged.".toString()]
@@ -2859,7 +2887,7 @@ def historyPage() {
                   options: devList.collectEntries { d -> [(d.id as String): "${d.displayName} (${currentLevel(d)}%)".toString()] },
                   required: false, submitOnChange: true, width: 6
             if (picked && state.histPending) {
-                paragraph rawHtml: true, "<div class='bm-msg bm-msg-warn'>Reset drain history for <b>${bmEsc(picked.displayName)}</b>? Health starts learning again. No replacement is logged.</div>"
+                paragraph rawHtml: true, "<div class='bm-msg bm-msg-warn'>Reset drain history for <b>${bmEsc(picked.displayName)}</b>? It shows Learning until there's enough new data. No replacement is logged.</div>"
                 input "histConfirm", "button", title: "Confirm", width: 3, styleClass: "bm-btn bm-btn-primary"
                 input "histCancel",  "button", title: "Cancel",  width: 3, styleClass: "bm-btn"
             } else if (picked) {
@@ -2873,38 +2901,41 @@ def historyPage() {
         }
         section {
             paragraph rawHtml: true, "<div class='bm-h'>History</div>" +
-                "<div class='bm-hint'>The battery in use now, and how long the one before it lasted.</div>"
-            if (!state.replacements || state.replacements.size() == 0) {
+                "<div class='bm-hint'>Tap a device to open its page. Tap the days under <b>Last battery</b> to see older ones.</div>"
+            def waiting = devList.findAll { isConfirming(it) }
+            if (!state.replacements && !waiting) {
                 paragraph "No battery replacements have been logged yet."
                 return
             }
-            def allReps  = state.replacements
+            def allReps  = state.replacements ?: []
             def devFor   = { r -> r.deviceId ? autoDevices?.find { (it.id as String) == (r.deviceId as String) } : autoDevices?.find { it.displayName == r.device } }
             def byDevice = allReps.sort(false) { a, b -> replacementTime(b) <=> replacementTime(a) }
                                   .groupBy { r -> (devFor(r)?.id ?: r.deviceId ?: r.device) as String }
-            def rowsHtml = byDevice.values().collect { List reps ->
+            // First-time replacements have no logged row yet
+            def newRows  = waiting.findAll { !byDevice.containsKey(it.id as String) }.collect { d ->
+                "<tr><td>${hubLink("/device/edit/${d.id}", bmEsc(d.displayName))}${confirmTag()}</td><td>${currentLevel(d)}%</td><td></td><td></td><td></td><td></td></tr>"
+            }.join("")
+            def rowsHtml = newRows + byDevice.values().collect { List reps ->
                 def r    = reps[0]
                 def dev  = devFor(r)
-                def last = reps.drop(1).findResult { lastedDays(it, reps) }
                 def displayName = bmEsc(dev ? dev.displayName : r.device)
                 def nameHtml = !dev ? "<span class='bm-muted'>${displayName} <em>(device removed)</em></span>" :
                     hubLink("/device/edit/${dev.id}", displayName)
                 def info = dev ? getCatalogBatteryInfo(dev) : null
-                "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}</td>" +
+                "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}${dev && isConfirming(dev) ? confirmTag() : ''}</td>" +
                     "<td>${dev ? "${currentLevel(dev)}%" : ""}</td><td>${displayDate(r)}</td><td>${dev ? daysText(daysInUse(r)) : ""}</td>" +
-                    "<td>${last != null ? "<b>${last > 0 ? daysText(last) : 'Under a day'}</b>" : ""}</td><td style='text-align:right;'>${historyTypePill(r.type)}</td></tr>"
+                    "<td>${pastBatteriesHtml(reps)}</td><td style='text-align:right;'>${historyTypePill(r.type)}</td></tr>"
             }.join("")
-            href(name: "toFullHistory", page: "deviceActionsPage",
-                 title: "<i class='fa-solid fa-list' style='margin-right:6px;'></i>See every past battery for a device",
-                 description: "Opens Device actions", width: 6)
             paragraph rawHtml: true, "<div style='overflow-x:auto;'><table class='bm-table'>" +
                 "<thead><tr><th>Device</th><th>Level now</th><th>Replaced</th><th>In use</th><th>Last battery</th><th style='text-align:right;'>Type</th></tr></thead>" +
                 "<tbody>${rowsHtml}</tbody></table></div>" +
                 hubLinkScript()
         }
         section {
+            href(name: "histToActions", page: "deviceActionsPage",
+                 title: "<i class='fa-solid fa-sliders' style='margin-right:6px;'></i>Device actions", description: "Battery type, ignore, and more", width: 6)
             href(name: "toDeleteHistory", page: "deleteHistoryPage",
-                 title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "")
+                 title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "Undo a wrong entry", width: 6)
         }
     }
 }
@@ -3050,8 +3081,7 @@ private String bmStatusBannerHtml() {
             def lvl = d.currentValue("battery")
             if (lvl != null && lvl.toInteger() <= 25) low++
             if (isStale(d)) stale++
-            def h = health(d)
-            if ((h == "Poor" || h == "Fair") && getDrain(d) > 1.5) drain++
+            if (isHighDrain(d)) drain++
         } catch (e) { }
     }
     def parts = ["${countText(devs.size(), 'device')} monitored"]
@@ -3112,7 +3142,7 @@ private String countText(int count, String singular) {
 private void helpAndSupportSection() {
     section(title: "<b>Help & Support</b>", sectionClass: "app-ui-links app-main-support") {
         href name: "tips", title: "<i class='pi pi-info-circle' aria-hidden='true'></i>Tips & Troubleshooting",
-            page: "tipsPage", description: "Colors, health, detection, and known quirks", width: 6, style: "margin:8px;"
+            page: "tipsPage", description: "Colors, drain, detection, and known quirks", width: 6, style: "margin:8px;"
         paragraph rawHtml: true, supportLinkHtml(COMMUNITY_URL, "pi pi-comments",
             "Hubitat Community Thread", "Questions, feedback, and release notes"), width: 6
         paragraph rawHtml: true, supportLinkHtml(DHM_URL, "fa-solid fa-heart-pulse",
@@ -3183,79 +3213,76 @@ private List tipsTopics() {
         [id: "best", label: "Tips for best results", title: "Tips for best results", group: "Getting started", icon: "pi-star",
             body: "<p>A few habits that make ratings more accurate and notifications more useful.</p>",
             checklist: [
-                [title: "Give new batteries a week", detail: "Health ratings need time to learn before they can be trusted."],
+                [title: "Give new batteries a week", detail: "Drain shows Learning until the app has enough readings."],
                 [title: "Assign battery types", detail: "Used in notifications, the portal, and history, and they set Li-ion cliff detection defaults."],
                 [title: "Log replacements that aren't auto-detected", detail: "Open Replacement history and pick the device. Handy for integrated batteries or unreliable reporters."],
                 [title: "Ignore spare or stored devices", detail: "Keeps them out of reports without removing them from Hubitat."],
-                [title: "Reset drain history after a bad start", detail: "Useful if a device shows Heavy Drain right after first install. It's on the Replacement history page."],
+                [title: "Reset drain history after a bad start", detail: "Useful if a device shows High drain right after first install. It's on the Replacement history page."],
                 [title: "Snooze notifications when traveling", detail: "Scanning continues; only notifications pause."]
             ]],
-        [id: "pending", label: "How health is learned", title: "Pending health and samples", group: "Getting started", icon: "pi-hourglass",
-            body: "<p>Health shows <b>Pending</b> until enough data is collected. Progress shows inline, for example " +
-                "<b>3/5 samples &middot; 3/5 days</b>.</p>" +
-                "<p>Requires <b>5 samples</b> and <b>5 days</b> minimum (<b>7 samples</b> for locks, smoke, and CO detectors). " +
-                "Devices that report infrequently clear Pending automatically after <b>14 days</b> with 2 or more samples.</p>" +
-                "<p><b>Confidence weighting:</b> early readings carry less weight, and the full measured drain is used from 5 samples on.</p>"],
+        [id: "pending", label: "Learning a new battery", title: "Learning a new battery", group: "Getting started", icon: "pi-hourglass",
+            body: "<p>New devices show <b>Learning</b> for about a week while the app works out how fast the battery drains. " +
+                "Progress shows under it, for example <b>3/5 samples &middot; 3/5 days</b>.</p>" +
+                "<p>It needs <b>5 readings</b> over <b>5 days</b> (<b>7 readings</b> for locks, smoke, and CO detectors). " +
+                "Devices that rarely report finish after <b>14 days</b> with 2 or more readings.</p>" +
+                "<p>A replacement battery usually skips this. It starts from the last battery's drain, then updates from its own readings.</p>"],
 
         // ---------- Reading the report ----------
-        [id: "levels", label: "Battery levels", title: "Battery level ranges", group: "Reading the report", icon: "pi-bolt",
-            body: "<p>Level colors reflect current charge. Health uses the same colors but is based on drain rate, not percentage, " +
-                "so a device can show a Good level and Poor health if it's draining unusually fast.</p>" +
-                "<table><tr><td><b>Excellent</b></td><td>100%</td><td>Fully charged</td></tr>" +
-                "<tr><td><b>Good</b></td><td>71&ndash;99%</td><td>Healthy, no action needed</td></tr>" +
-                "<tr><td><b>Fair</b></td><td>26&ndash;70%</td><td>Getting low, keep an eye on it</td></tr>" +
-                "<tr><td><b>Poor</b></td><td>0&ndash;25%</td><td>Replace soon</td></tr>" +
-                "<tr><td><b>Dead</b></td><td>0% (confirmed)</td><td>Confirmed dead after 3 consecutive readings, replace now</td></tr></table>"],
-        [id: "health", label: "Health and trend", title: "Battery health and trend", group: "Reading the report", icon: "pi-heart",
-            body: "<p><b>Health</b> is a long-term, confidence-weighted drain average and changes slowly by design. " +
-                "<b>Trend</b> reacts faster and shows what the battery is doing right now.</p>" +
-                "<p>When they agree, only Health is shown. When Trend is <i>worse</i> than Health, a warning appears next to it. " +
-                "That's the most actionable signal, meaning something recently changed.</p>" +
-                "<table><tr><td><b>Pending</b></td><td>&mdash;</td><td>Still learning</td></tr>" +
-                "<tr><td><b>Excellent</b></td><td>under 0.3%/day</td><td>Minimal drain</td></tr>" +
-                "<tr><td><b>Good</b></td><td>0.3&ndash;0.8%/day</td><td>Normal usage</td></tr>" +
-                "<tr><td><b>Fair</b></td><td>0.8&ndash;1.5%/day</td><td>Above average, worth watching</td></tr>" +
-                "<tr><td><b>Poor</b></td><td>over 1.5%/day</td><td>High drain, notification fires</td></tr></table>" +
-                "<p><b>Example:</b> <i>Good, Heavy Drain</i> means a solid history but unusually fast drain right now.</p>" +
-                "<p>Locks use higher drain thresholds, so a Moderate lock warning isn't necessarily a concern. " +
-                "Smoke and CO detectors often show <b>&lt;0.01%/day</b>, meaning very slow drain. That's normal.</p>" +
-                "<p><b>Li-ion note:</b> health and trend are long-term averages and aren't built to catch a sudden end-of-life crash. See <b>Li-ion cliff alerts</b>.</p>"],
-        [id: "drain", label: "Drain and estimates", title: "Drain, estimated life, and last seen", group: "Reading the report", icon: "pi-chart-line",
-            body: "<p><b>Drain</b> is the average %/day since the battery was replaced, or since its level last stepped down. " +
-                "Batteries report in whole steps, some in 10% chunks or larger, so measuring the long-term pace keeps a single step from reading as fast drain. " +
-                "It needs about a week of data before it's used. If the level keeps setting new lows over several days, the faster recent pace takes over, so a failing battery is caught quickly. <b>Est Days</b> is current level divided by drain, capped at 365.</p>" +
-                "<p><b>Last seen</b> is the device's last activity of any kind. Past the stale threshold (default 24 hours, set under Scan interval) it's marked <b>Stale</b>.</p>" +
-                "<p><b>Force Scan</b> reads all levels immediately. A new drain sample is only recorded when the level has changed.</p>"],
+        [id: "levels", label: "Battery levels", title: "Battery level colors", group: "Reading the report", icon: "pi-bolt",
+            body: "<p>The number is the battery level the device last reported. The color shows how soon it needs you.</p>" +
+                "<table><tr><td><b>Green</b></td><td>over 70%</td><td>Nothing to do</td></tr>" +
+                "<tr><td><b>Orange</b></td><td>26 to 70%</td><td>Getting lower</td></tr>" +
+                "<tr><td><b>Red</b></td><td>25% or less</td><td>Replace soon, counted as Low</td></tr>" +
+                "<tr><td><b>Dead</b></td><td>0%, 3 readings in a row</td><td>Replace now</td></tr></table>"],
+        [id: "drain", label: "Drain: Normal or High", title: "Drain: Normal or High", group: "Reading the report", icon: "pi-chart-line",
+            body: "<p><b>Drain</b> is how fast a battery is going down. It's separate from the level, so a battery can be at 80% and still show High.</p>" +
+                "<table><tr><td><b>Normal</b></td><td>Nothing to do</td></tr>" +
+                "<tr><td><b>High</b></td><td>Draining faster than it should, take a look</td></tr>" +
+                "<tr><td><b>Learning</b></td><td>Not enough data yet, give it about a week</td></tr></table>" +
+                "<p>High starts at about <b>1.5% a day</b>. Some devices use more by nature, so it starts a little higher for them: " +
+                "about 2% for locks, and 1.6% for motion, contact, smoke, and CO sensors.</p>" +
+                "<p><b>&#9888; Draining faster lately</b> means it was fine before, but something changed recently. It's often the first sign of a failing battery.</p>" +
+                "<p><b>Time left</b> is the level divided by the drain, up to 365 days. It's an estimate.</p>" +
+                "<p><b>How it's measured:</b> the average since the battery was replaced or its level last stepped down, so one big step (some devices report in 10% chunks) doesn't read as fast drain. " +
+                "If the level keeps dropping over several days, the faster recent pace takes over. Smoke and CO detectors often show <b>&lt;0.01%/day</b>. That's normal.</p>" +
+                "<p><b>Li-ion note:</b> drain is a long-term average and won't catch a sudden end-of-life crash. See <b>Li-ion cliff alerts</b>.</p>"],
+        [id: "stale", label: "Last seen and stale", title: "Last seen and stale", group: "Reading the report", icon: "pi-clock",
+            body: "<p><b>Last seen</b> is the device's last activity of any kind. With no activity past the stale threshold it's marked <b>Stale</b>. " +
+                "The default is 24 hours, set under Settings, Scan interval & dates.</p>" +
+                "<p>Stale means the device has been quiet, not that its battery is dead. Some sensors only report when something happens.</p>" +
+                "<p><b>Force scan</b> reads all levels right away. It can't wake a sleeping device.</p>"],
 
         // ---------- Replacements ----------
         [id: "detection", label: "Replacement detection", title: "Automatic replacement detection", group: "Replacements", icon: "pi-sync",
             body: "<p>Batteries only drain on their own, so a significant upward jump means a new battery was installed. " +
-                "Battery Monitor watches for these jumps and logs the replacement automatically.</p>",
+                "Battery Monitor watches for these jumps and logs the replacement automatically.</p>" +
+                "<p><b>New battery detected, will log automatically</b> means the app sees the new battery and is making sure it's real. It logs after the next battery report, " +
+                "or on the first scan after 12 hours. You don't need to do anything, but you can log it yourself on the Replacement history page.</p>",
             checklist: [
-                [title: "Jump meets the minimum", detail: "Default 30%, set under Device management, Auto-detection."],
+                [title: "Jump meets the minimum", detail: "Default 30%, set under Settings, Auto-detection."],
                 [title: "Confirmed by a newer reading", detail: "A newer battery report must hold the jump within 48 hours, or the level must hold 12 hours. A forced scan of the same reading doesn't count."],
                 [title: "Enough history", detail: "Device needs 3+ drain samples and must be at least 3 days old, unless the old battery was near empty (5% or below)."],
-                [title: "Cooldown", detail: "12 hours between detections prevents duplicates."],
+                [title: "Cooldown", detail: "12 hours between detections, and logging one by hand cancels the automatic entry."],
                 [title: "Undo", detail: "Deleting a device's newest history entry restores its previous battery data."]
             ],
             warning: "<b>Setting the minimum below 15% can cause false positives.</b><br>25&ndash;30% works well for most setups."],
-        [id: "manage", label: "Device management", title: "Device battery management", group: "Replacements", icon: "pi-cog",
-            body: "<p>Assign battery types, log replacements, reset drain history, and view per-device history from " +
-                "<b>Device Battery Management</b>.</p>" +
-                "<p>A new battery starts from the last battery's drain, so health shows right away, then updates from its own readings. " +
-                "History keeps every replacement and shows how long each battery lasted.</p>" +
+        [id: "manage", label: "Logging and managing", title: "Logging and managing batteries", group: "Replacements", icon: "pi-cog",
+            body: "<p><b>Replacement history</b> is the place to log a new battery or reset drain history. It shows one line per device. " +
+                "Tap the days under <b>Last battery</b> to see older ones.</p>" +
+                "<p><b>Log replacement</b> is for a new battery. <b>Reset drain history</b> is for the same battery, when you want its drain numbers to start over.</p>" +
+                "<p><b>Device management</b> has battery types, ignored devices, and bulk actions.</p>" +
                 "<p><b>Bulk Actions</b> apply to several devices at once, with a 60-second cooldown to prevent accidental repeats.</p>" +
-                "<p><b>Ignored devices</b> are excluded from reports, notifications, stale checks, health scoring, and the portal. " +
+                "<p><b>Ignored devices</b> are excluded from reports, notifications, stale checks, drain, and the portal. " +
                 "Restoring one resets its history, logs a <b>Restored</b> entry, and shows Recently Replaced for up to 24 hours.</p>"],
 
         // ---------- Notifications ----------
         [id: "snooze", label: "Notification snooze", title: "Notification snooze", group: "Notifications", icon: "pi-bell-slash",
             body: "<p>Silences all Battery Monitor notifications for a set number of days. Scanning continues; only notifications pause. " +
                 "Find it at the bottom of the Notifications page. It expires automatically, and <b>Send now</b> bypasses it.</p>" +
-                "<p>Li-ion cliff alerts bypass snooze by default. Change this under Device management, Auto-detection.</p>"],
+                "<p>Li-ion cliff alerts bypass snooze by default. Change this under Settings, Auto-detection.</p>"],
         [id: "cliff", label: "Li-ion cliff alerts", title: "Li-ion cliff-drop alerts", group: "Notifications", icon: "pi-bolt",
             body: "<p>Li-ion rechargeable cells hold a flat charge for most of their life, then fail suddenly, sometimes dropping from a healthy level to near-dead within hours. " +
-                "A Li-ion cell can look Excellent right up until the cliff. That's the chemistry, not a bug.</p>" +
+                "A Li-ion cell can look full right up until the cliff. That's the chemistry, not a bug.</p>" +
                 "<p>Two checks run on every reading from a cliff-enabled device. Either one sends an urgent alert right away, separate from the scheduled summary:</p>" +
                 "<ul><li><b>Step</b> (default 40%): the drop from one reading to the next, however far apart they were taken. Catches a cell that falls off in one report.</li>" +
                 "<li><b>Slide</b> (default 50% within 12 hours): the drop from the <i>highest</i> reading in the window. Catches a cell that crashes in a run of smaller steps, " +
@@ -3272,18 +3299,18 @@ private List tipsTopics() {
                 [title: "18650, RCR123A, RCR2: off until confirmed", detail: "These are size labels; LiFePO4 cells come in the same sizes."],
                 [title: "Any other type: available", detail: "Turn it on for a custom Li-ion cell under Other."],
                 [title: "Set per device", detail: "On the Battery Types or Device Actions page. Changing a device's type resets its switch to that type's default."],
-                [title: "Thresholds are app-wide", detail: "Step, Slide and the window are under Device management, Auto-detection."]
+                [title: "Thresholds are app-wide", detail: "Step, Slide and the window are under Settings, Auto-detection."]
             ],
             warning: "<b>Assign the correct battery type first.</b><br>Cliff detection defaults come entirely from that assignment."],
-        [id: "thresholds", label: "Level thresholds", title: "Why Poor and Fair thresholds are fixed", group: "Notifications", icon: "pi-sliders-h",
-            body: "<p>The Poor (25% and below) and Fair (26&ndash;70%) cutoffs aren't adjustable. They drive the color coding, " +
+        [id: "thresholds", label: "Level thresholds", title: "Why the level colors are fixed", group: "Notifications", icon: "pi-sliders-h",
+            body: "<p>The red (25% or less) and orange (26 to 70%) cutoffs aren't adjustable. They drive the color coding, " +
                 "report grouping, notifications, and portal counts across the whole app, so changing them in one place would make those disagree.</p>" +
                 "<p>If a device consistently reports low or drops faster than expected, the cause is usually the device, its driver, " +
                 "or the battery chemistry rather than the threshold. See <b>Readings look wrong</b>.</p>"],
 
         // ---------- Web portal ----------
         [id: "portal", label: "Web portal", title: "Battery web portal", group: "Web portal", icon: "pi-globe",
-            body: "<p>Shows every device sorted by battery level, with health, drain, estimated days, last activity, and battery type. " +
+            body: "<p>Shows every device sorted by battery level, with its drain, time left, last activity, and battery type. " +
                 "Auto-refreshes every 2 minutes.</p>" +
                 "<p>Once OAuth is enabled, Cloud and Local URLs appear on the <b>Web portal</b> settings page. Add a Link tile to a Hubitat dashboard " +
                 "and paste in either URL for one-tap access.</p>",
