@@ -1,10 +1,10 @@
 {
     "packageName": "Reolink Integration",
-    "releaseNotes": "v1.6.26: New healthStatus attribute (online/offline) on cameras and doorbells, for rules and dashboards. A sleeping battery camera still counts as online. Offline cameras stay on the discovery page, labeled. New Online or offline tip. No Done needed. v1.6.25: Set Spotlight adds motion brightness only, the level when motion turns the light on (Light Alert in the Reolink app). It is separate from the manual and on-at-night brightness on floodlights, so rules can now set it by Mode. New spotlightMotionBrightness attribute. Thanks to PJ (hubitrep) for the code and testing. No Done needed.",
+    "releaseNotes": "v1.6.27: Tips & Troubleshooting is easier to read, with labels and shorter explanations. No changes to cameras or rules. No Done needed. v1.6.26: New healthStatus attribute (online/offline) on cameras and doorbells, for rules and dashboards. A sleeping battery camera still counts as online. Offline cameras stay on the discovery page, labeled. New Online or offline tip. No Done needed.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Reolink%20Integration",
     "communityLink": "https://community.hubitat.com/t/165352",
     "author": "jdthomas24",
-    "version": "1.6.26",
+    "version": "1.6.27",
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-30",
     "category": "Integrations",

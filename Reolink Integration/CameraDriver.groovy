@@ -1,10 +1,11 @@
 /**
  * Reolink Camera (Component Driver)
- * Version: 1.6.26
+ * Version: 1.6.27
  *
  * No HTTP of its own: everything goes through parent.componentX(this, ...), using the sourceId
  * and channel data values.
  *
+ * v1.6.27 -- Version sync (tips redesign is in the app).
  * v1.6.26 -- healthStatus attribute (online/offline, set by the app). sleepStatus follows the Hub/NVR's sleep flag.
  * v1.6.25 -- Set Spotlight "motion brightness only" (light alert level) and spotlightMotionBrightness
  *            attribute (contributed by PJ).

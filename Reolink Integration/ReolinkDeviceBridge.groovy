@@ -1,11 +1,12 @@
 /**
  * Reolink Device Bridge (Internal Parent Driver)
- * Version: 1.6.26
+ * Version: 1.6.27
  *
  * Not user-facing. One per source, managed by the app. Holds the Baichuan TCP event subscription
  * (cmd_id 31) and is the parent of that source's Camera/Doorbell devices (Hubitat only nests
  * device-owned children). componentX() calls from children pass straight up to the app.
  *
+ * v1.6.27 -- Version sync (tips redesign is in the app).
  * v1.6.26 -- cmd_id 145 read like reolink_aio: state "connect" = online, loginState "standby" = asleep (only state
  *    was read, as sleep). Both go to the app, which confirms a camera is offline before reporting it.
  * v1.6.25 -- Version sync; spotlight motion brightness passthrough.

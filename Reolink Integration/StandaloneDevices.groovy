@@ -1,6 +1,6 @@
 /**
  * Reolink Standalone Devices (Internal Group Driver)
- * Version: 1.6.26
+ * Version: 1.6.27
  *
  * Not user-facing. One shared instance, managed by the app. A nesting anchor only: each standalone
  * camera/doorbell still has its own Device Bridge (rawSocket is one connection per driver), and
@@ -8,6 +8,7 @@
  * parent?.componentX() call a bridge makes must have a passthrough here to the app; a missing one
  * throws MissingMethodException inside the bridge and never reaches the app's logs.
  *
+ * v1.6.27 -- Version sync (tips redesign is in the app).
  * v1.6.26 -- componentEventSleepUpdate() also carries loginState.
  * v1.6.25 -- Version sync; spotlight motion brightness passthrough.
  * v1.6.24 -- Version sync; spotlight brightness and mode passthroughs.

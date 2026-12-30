@@ -1,3 +1,23 @@
+**Release: Reolink Integration v1.6.27**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting was mostly long paragraphs, so the part you needed was easy to miss. Spotlight was the worst one.
+- **Next topic** skipped **Login problems** and **Online or offline** until the very end.
+
+**The Fix:**
+- **Labels and short answers.** Each tip now lists the choices, steps or statuses on the left, with a short explanation next to each one.
+- **One takeaway.** Most tips have a colored box with the main thing to know, including when there's nothing to do.
+- **Less to read.** The finer points are still there, under **More detail**.
+- **Spotlight** now lists every **Set Spotlight** choice and what it does.
+- All 19 topics are updated and in the right order.
+
+**Action needed:**
+- HPM users: update through HPM now. No Done needed. Only the tips changed.
+- Built-in users: no action needed, fixes come with a future Hubitat platform update (possibly sooner on beta firmware)
+
+---
+
 **Release: Reolink Integration v1.6.26**
 Cameras and doorbells now show whether they're online or offline.
 

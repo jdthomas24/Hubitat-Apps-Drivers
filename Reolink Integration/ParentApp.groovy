@@ -1,6 +1,6 @@
 /**
  * Reolink Integration (Parent App)
- * Version: 1.6.26
+ * Version: 1.6.27
  *
  * A "source" is anything answering the Reolink HTTP/JSON API (standalone camera, NVR or Home Hub),
  * each with its own IP and login; NVR/Hub channels are 0..N-1, a standalone camera is channel 0.
@@ -11,6 +11,8 @@
  * device (wired 2-5s, battery loose). Device quirks live in the README and Tips page. TODO markers
  * flag API names still to verify against firmware. Full history is in GitHub commit history.
  *
+ * v1.6.27 -- Tips redesigned: labels beside short explanations, one highlighted takeaway per topic, fine print under
+ *    More detail. Login problems and Online or offline are in their proper place in the topic order.
  * v1.6.26 -- healthStatus on cameras and doorbells. Hub/NVR: one GetChannelstatus per source every 5 min covers all
  *    channels (every minute while one is offline); offline needs two checks a minute apart. Standalone: the event
  *    connection, or the fallback polls, no extra requests. Asleep = online (confirmed on a Home Hub Pro: an unplugged
@@ -123,7 +125,7 @@ definition(
     oauth: true // required for createAccessToken()/local endpoint access used by the snapshot relay
 )
 
-@Field static final String APP_VERSION = "1.6.26"
+@Field static final String APP_VERSION = "1.6.27"
 
 // v1.6.5: power mode migration key; changing it re-runs migrateBatteryModes().
 @Field static final String POWER_MIGRATION_KEY = "batteryWired"
@@ -714,6 +716,21 @@ private String tipsStylesHtml() {
   .reolink-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .reolink-tip-copy p { margin: 0 0 16px; }
   .reolink-tip-copy p:last-child { margin-bottom: 0; }
+  .rl-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .rl-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .rl-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .rl-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .rl-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .rl-muted { color: var(--text-color-secondary, #6b7280); }
+  .rl-tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .reolink-tip-copy > .rl-tip-row:first-child { border-top: 0; padding-top: 0; }
+  .rl-tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .rl-tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .rl-tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .rl-tip-more { margin-top: 14px; }
+  .rl-tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .rl-tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .rl-tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .reolink-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .reolink-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   .form:has(> .reolink-tips-index) + fieldset,
@@ -726,289 +743,224 @@ private String tipsStylesHtml() {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.id == "network") {
-        extra = "<div class='border-1 surface-border border-round p-3 mb-3'>" +
-            ["HTTP", "HTTPS", "ONVIF"].collect { service ->
-                "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-                "<div><div class='font-semibold'>${service}</div><div class='text-sm text-color-secondary'>Enable in the camera settings.</div></div></div>"
-            }.join("") + "</div>" +
-            warningMessageHtml("<b>Network services are often disabled by default.</b><br>Check these before troubleshooting the connection.")
-    }
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='rl-tip-row'><div class='rl-tip-left'>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='rl-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='rl-tip-box rl-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='rl-tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='reolink-tip-card'>
   <div class='reolink-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='reolink-status-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='reolink-tip-copy'>${topic.body}${extra}</div>
+  <div class='reolink-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
 
-/** All existing guidance, grouped for native topic navigation. */
+private String rlPill(String text, String tone) { "<span class='rl-pill rl-t-${tone}'>${text}</span>" }
+
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded. Topics show in this order.
+ */
 private List tipsTopics() {
-    def topics = [
+    def lbl = { String t -> "<span class='rl-tip-lbl'>${t}</span>" }
+    def num = { n -> "<span class='rl-tip-num'>${n}</span>" }
+    [
+        // ---------- Getting started ----------
         [id: "sources", label: "Source basics", title: "What is a source?", group: "Getting started", icon: "pi-info-circle",
-            body: [
-                "<p>" + ("A source is one camera, one NVR, or one Home Hub -- anything with its own IP/login. " +
-                "A standalone camera always has one channel: 0. An NVR/Home Hub has one channel per paired " +
-                "camera -- run discovery to see what it finds.") + "</p>",
-                "<p>" + ("<b>Your login:</b> the source's password is stored only in this app on your hub, and is " +
-                "never shown or written to the logs. The source's Reolink Device Bridge shows <b>Password: Saved, " +
-                "N characters</b> and the last <b>Login</b> result, so a wrong password is easy to spot. To change " +
-                "it, use <b>Edit connection settings</b> on the source's page.") + "</p>"
-            ].join("")],
+            intro: "Anything with its own IP address and login.",
+            rows: [
+                [lbl("Standalone camera"), "One source, one camera", "It's always channel 0."],
+                [lbl("NVR or Home Hub"), "One source, many cameras", "Each paired camera is a channel. Run discovery to find them."]
+            ],
+            more: "<b>Your login:</b> the password is stored only in this app on your hub. It's never shown or written to the logs.<br><br>" +
+                "The source's Reolink Device Bridge shows <b>Password: Saved, N characters</b> and the last <b>Login</b> result, so a wrong password is easy to spot. " +
+                "To change it, use <b>Edit connection settings</b> on the source's page."],
         [id: "network", label: "Network setup", title: "Before adding a camera", group: "Getting started", icon: "pi-sitemap",
-            body: [
-                "<p>" + ("Check the camera's own Network > Advanced (or Server) settings and make sure HTTP, " +
-                "HTTPS, and ONVIF are enabled. These are often off by default on every model tested so far -- " +
-                "not just Reolink's E1 line -- and this is the single most common reason a source fails to " +
-                "connect, before assuming a device needs a Hub/NVR or isn't supported.") + "</p>"
-            ].join("")],
-        [id: "login", label: "Login problems", title: "Wrong password and locked logins", group: "Devices & connections", icon: "pi-lock",
-            body: [
-                "<p>Each source's login result shows under its password field and on its Device Bridge (the <b>login</b> attribute: OK, or Failed with the reason).</p>",
-                "<p><b>Wrong password.</b> After the device rejects the password, the app stops logging in to it until you save the password again in the source's settings " +
-                "(or tries once every 30 minutes), so it doesn't use up the device's login attempts. Re-entering the password retries right away.</p>",
-                "<p><b>Locked login.</b> After several failed logins, Reolink devices lock their login for a few minutes. The app waits it out and shows when it will try again. " +
-                "If Hubitat only made one or two of those attempts, another app or device is failing to log in: an NVR the camera or hub was added to, " +
-                "the Reolink app or desktop client, or another integration still saved with an old password.</p>",
-                "<p><b>Changed the password?</b> Update it everywhere that logs in to the device, then enter it here once. Adding a device to an NVR can change " +
-                "its password to the NVR's own, so check which password works by logging in to the device directly.</p>"
-            ].join("")],
-        [id: "ids", label: "Device IDs", title: "Why device IDs have gaps", group: "Devices & connections", icon: "pi-list",
-            body: [
-                "<p>" + ("Each device's internal ID (part of its DNI, e.g. 'reolink-4-0') only ever goes up, " +
-                "never reused. Gaps in the numbering just mean a source was removed and re-added at some " +
-                "point -- normal, and nothing to fix.") + "</p>"
-            ].join("")],
-        [id: "removal", label: "Device removal", title: "Remove devices safely", group: "Devices & connections", icon: "pi-trash",
-            body: [
-                "<p>" + ("Remove a Camera/Doorbell from its source's Discover Channels page, not Hubitat's Devices page. " +
-                "For one channel, turning it off removes the device immediately. For multiple channels, turn it off " +
-                "and use <b>Apply device changes</b>. To remove a whole source, choose <b>Remove source...</b>, " +
-                "review the affected devices, and confirm. Hubitat gives apps no way to be notified when a " +
-                "device is deleted directly from the Devices page, so doing that can leave stale app records.") + "</p>",
-                "<p>" + ("<b>What's handled automatically:</b> the next time you open that source's Discover " +
-                "page, it notices the device is actually gone, corrects the stuck-on checkbox back to " +
-                "off, and cleans up its poll/snapshot/battery-check scheduling entries for it. Not instant " +
-                "-- only self-heals on that next page view -- but it stops the stale state from sitting " +
-                "there indefinitely.") + "</p>",
-                "<p>" + ("&#9888; <b>What's NOT handled:</b> deleting a source's \"Reolink Device Bridge\" device " +
-                "itself this way, instead of using the source-removal confirmation page. The bridge holds " +
-                "the live event connection and is the real parent of every Camera/Doorbell under it -- " +
-                "Hubitat will likely cascade-delete those children along with it, but this app's own record " +
-                "of that source would still think it exists, with no bridge left to find. This case isn't " +
-                "specifically handled -- always remove a whole source via the source-removal confirmation page, never " +
-                "by deleting its bridge device directly.") + "</p>"
-            ].join("")],
+            intro: "The camera has to allow local connections. Many come with this turned off.",
+            rows: [
+                [num(1), "Open the camera's network settings", "Under Network, then Advanced (or Server)."],
+                [num(2), "Turn on HTTP, HTTPS and ONVIF", "All three."]
+            ],
+            note: ["warn", "This is the most common reason a camera won't connect. Check it before anything else."]],
         [id: "compatibility", label: "Compatibility", title: "Camera compatibility", group: "Getting started", icon: "pi-camera",
-            body: [
-                "<p>" + ("&#9888; <b>Battery-class cameras/doorbells</b> (Argus line, Doorbell Battery, Gen 2 " +
-                "doorbells) -- treat these as requiring a Home Hub or NVR. Add the Hub/NVR as the source " +
-                "instead, and the device shows up as one of its channels. This does NOT depend on how the " +
-                "device is powered -- even one running continuously on a DC adapter is affected, since it's " +
-                "a firmware/network-stack limitation, not a charging-mode setting. Confirmed working well " +
-                "behind a Hub/NVR across a real multi-device battery fleet.") + "</p>",
-                "<p>" + ("&#9888; <b>E1, E1 Pro, and Lumus</b> -- Reolink's own docs on local HTTP/HTTPS support are " +
-                "inconsistent for this line. Don't rely on the model name -- check the camera's own Network > " +
-                "Advanced (or Server) settings for HTTP/HTTPS/ONVIF toggles directly. Everything else -- PoE " +
-                "cameras, WiFi cameras outside the E1 line -- works standalone.") + "</p>"
-            ].join("")],
+            intro: "Most cameras work on their own. A few need a Home Hub or NVR.",
+            rows: [
+                [rlPill("Works", "green"), "PoE and most WiFi cameras", "Add them on their own, or through a Hub or NVR."],
+                [rlPill("Needs a Hub or NVR", "amber"), "Battery cameras and doorbells", "Argus line, Doorbell Battery, Gen 2 doorbells. Add the Hub or NVR as the source, and they show up as channels."],
+                [rlPill("Check first", "blue"), "E1, E1 Pro and Lumus", "Look for the HTTP, HTTPS and ONVIF switches in the camera's network settings."]
+            ],
+            note: ["info", "A battery camera on a power adapter still needs a Hub or NVR. It's how the camera is built, not how it's powered."],
+            more: "Reolink's own documents don't agree on local support for the E1, E1 Pro and Lumus, so go by what the camera's settings show, not the model name."],
+
+        // ---------- Devices & connections ----------
+        [id: "removal", label: "Device removal", title: "Remove devices safely", group: "Devices & connections", icon: "pi-trash",
+            intro: "Remove cameras in this app, not from Hubitat's Devices page.",
+            rows: [
+                [lbl("One camera"), "Turn it off on Discover Channels", "Its device is removed right away."],
+                [lbl("Several cameras"), "Turn them off, then Apply device changes", "They're removed together."],
+                [lbl("A whole source"), "Choose Remove source...", "Look over the devices it lists, then confirm."]
+            ],
+            note: ["warn", "Never delete a <b>Reolink Device Bridge</b> yourself. Its cameras can go with it, and the app will still think the source is there."],
+            more: "<b>Already deleted a camera from the Devices page?</b> Open that source's Discover page. The app sees it's gone, turns its switch off and cleans up after it. " +
+                "Hubitat doesn't tell apps when a device is deleted, so this only happens when you open that page.<br><br>" +
+                "<b>Why the bridge matters:</b> it holds the live connection, and every camera and doorbell on that source belongs to it."],
+        [id: "ids", label: "Device IDs", title: "Why device IDs have gaps", group: "Devices & connections", icon: "pi-list",
+            rows: [
+                [lbl("reolink-4-0"), "IDs only count up", "A number is never used twice, so removing a source and adding it again leaves a gap."]
+            ],
+            note: ["ok", "Gaps are normal. Nothing to fix."]],
+        [id: "login", label: "Login problems", title: "Wrong password and locked logins", group: "Devices & connections", icon: "pi-lock",
+            intro: "The login result shows under the source's password and on its Device Bridge.",
+            rows: [
+                [rlPill("Wrong password", "red"), "Type it in again and save", "The app stops trying until you do, except for one try every 30 minutes, so it doesn't lock you out."],
+                [rlPill("Locked", "amber"), "Wait a few minutes", "Reolink locks the login after several bad tries. The app shows when it will try again."],
+                [lbl("Password changed?"), "Update it everywhere", "Then enter it here once."]
+            ],
+            note: ["info", "Locked, but Hubitat only tried once or twice? Something else has an old password, like an NVR, the Reolink app, or another integration."],
+            more: "Adding a camera to an NVR can change the camera's password to the NVR's. To see which one works, log in to the camera directly.<br><br>" +
+                "On the Device Bridge, the <b>login</b> attribute shows OK, or Failed with the reason."],
         [id: "polling", label: "Polling intervals", title: "Polling intervals", group: "Devices & connections", icon: "pi-clock",
-            body: [
-                "<p>" + ("Wired devices can be polled tight (a few seconds). Battery devices should stay loose " +
-                "-- they only wake for their own events or an occasional check-in, and polling harder doesn't " +
-                "get fresher data, it just drains the battery. This still holds behind a Hub, since you're " +
-                "asking the Hub for its last-known state, not the device directly.") + "</p>",
-                "<p>" + ("When a source's event connection is active/healthy, its children update in real time " +
-                "and polling is skipped entirely -- polling only resumes automatically if that connection drops.") + "</p>",
-                "<p>" + ("<b>While falling back to polling,</b> each device is polled at most every 30 seconds and " +
-                "its snapshot refreshed at most every 5 minutes, whatever its own settings, to keep hub load down. " +
-                "A source with event mode turned off uses the device's own intervals. If the hub ever limits the " +
-                "app for load, it pauses polling for a few minutes and logs one warning.") + "</p>"
-            ].join("")],
+            intro: "Polling is the backup. With live events connected, the app doesn't poll at all.",
+            rows: [
+                [lbl("Wired"), "A few seconds is fine", "These cameras are always awake."],
+                [lbl("Battery"), "Keep it slow", "Polling faster doesn't get newer information. It only drains the battery."]
+            ],
+            note: ["ok", "If live events drop, polling starts by itself, and it stops when they come back."],
+            more: "<b>While events are down:</b> each device is polled at most every 30 seconds, and its snapshot updates at most every 5 minutes, whatever its own settings are. This keeps the load on your hub down.<br><br>" +
+                "<b>Event mode turned off:</b> the device's own intervals are used.<br><br>" +
+                "<b>If your hub limits the app for load:</b> polling pauses for a few minutes and logs one warning.<br><br>" +
+                "<b>Battery cameras behind a Hub:</b> still keep it slow. You're asking the Hub for the last thing it knew, not the camera."],
         [id: "events", label: "Event-driven updates", title: "Event-driven updates", group: "Devices & connections", icon: "pi-wifi",
-            body: [
-                "<p>" + ("On by default, and for almost every source there's nothing to do here -- a source " +
-                "that supports it gets real-time updates, and if the connection ever drops, it retries " +
-                "automatically (backing off over 10 attempts) before falling back to polling, then tries event " +
-                "mode again as soon as the camera answers, or at least once an hour. No toggle needed; it self-recovers.") + "</p>",
-                "<p>" + ("This toggle matters for ONE specific case: a source that structurally can't do event " +
-                "mode at all -- port 9000 blocked by a firewall, or older firmware that doesn't speak the " +
-                "event protocol. That source will still go through all 10 reconnect attempts (and their " +
-                "logging) every time the hub restarts or the app re-initializes, before eventually giving up " +
-                "and polling anyway. If you already know a source falls into this category, turning this off " +
-                "skips that runway entirely and goes straight to polling -- a convenience, not a different " +
-                "outcome, since it lands in the same place either way.") + "</p>",
-                "<p>" + ("<b>Many standalone cameras:</b> each standalone camera keeps its own live " +
-                "connection to the hub. Past roughly 10, an NVR or Home Hub is the better setup: one " +
-                "connection and one login cover every channel.") + "</p>"
-            ].join("")],
-        [id: "health", label: "Online or offline", title: "Health status", group: "Devices & connections", icon: "pi-heart",
-            body: [
-                "<p>" + ("<b>healthStatus</b> on each camera and doorbell is <b>online</b> or <b>offline</b>. A battery device " +
-                "that's <b>asleep still counts as online</b>.") + "</p>",
-                "<p>" + ("<b>Behind a Home Hub or NVR:</b> the app asks the hub which cameras are online, one request every " +
-                "5 minutes for all of them. A camera shows offline after two checks a minute apart, usually within about 7 minutes. " +
-                "While one is offline the app checks every minute, so it shows online soon after it's back. If the Hub or NVR " +
-                "itself is down, all its cameras show offline.") + "</p>",
-                "<p>" + ("<b>Standalone:</b> follows the camera's own connection, usually within about 5 minutes, with no extra requests.") + "</p>",
-                "<p>" + ("<b>In a rule:</b> use a Custom Attribute trigger on the camera, <b>healthStatus</b> = <b>offline</b>. A camera " +
-                "restarting can show offline for a moment. For alerts, have the rule wait until it has stayed offline for a few minutes.") + "</p>"
-            ].join("")],
+            intro: "Cameras tell Hubitat the moment something happens. It's on by default.",
+            rows: [
+                [rlPill("Connected", "green"), "Updates arrive live", "Nothing to do."],
+                [rlPill("Dropped", "amber"), "It reconnects by itself", "After 10 tries it switches to polling, then tries events again when the camera answers, or at least once an hour."],
+                [lbl("Turn it off"), "Only if the source can't use it", "Port 9000 is blocked, or the firmware is too old. This skips the 10 tries and goes right to polling."]
+            ],
+            note: ["info", "<b>More than about 10 standalone cameras?</b> An NVR or Home Hub works better. It covers them all with one connection and one login."],
+            more: "If a source can't use events and you leave this on, it still ends up polling. It just runs through the 10 tries, and logs them, each time the hub restarts or the app starts up again."],
+        [id: "health", label: "Online or offline", title: "Online or offline", group: "Devices & connections", icon: "pi-heart",
+            intro: "Every camera and doorbell has a <b>healthStatus</b> you can use in rules and dashboards.",
+            rows: [
+                [rlPill("online", "green"), "The camera can be reached", "A battery camera that's asleep still counts as online."],
+                [rlPill("offline", "red"), "It lost power or dropped off the network", "Shows within about 7 minutes behind a Hub or NVR, or about 5 on its own."]
+            ],
+            note: ["info", "<b>For alerts:</b> trigger on Custom Attribute <b>healthStatus</b> = <b>offline</b>, and wait a few minutes before sending. A camera that's restarting can go offline for a moment."],
+            more: "<b>Behind a Home Hub or NVR:</b> one request every 5 minutes covers all its cameras. A camera is only marked offline after two checks a minute apart. " +
+                "While one is offline the app checks every minute, so it shows online soon after it's back. If the Hub or NVR itself is down, all its cameras show offline.<br><br>" +
+                "<b>Standalone:</b> follows the camera's own connection, with no extra requests."],
         [id: "sleep", label: "Sleep status", title: "Awake and asleep", group: "Devices & connections", icon: "pi-moon",
-            body: [
-                "<p>" + ("<b>Awake</b> -- the last poll got a response. <b>Asleep</b> -- it didn't. For a " +
-                "battery device, asleep is normal, not an error. &#9888; For a <b>wired/PoE device</b>, asleep is " +
-                "NOT normal -- it points to a real connectivity or load issue. Motion/person/vehicle/etc. " +
-                "keep their last-known value rather than resetting to inactive when this happens.") + "</p>",
-                "<p>" + ("Behind a Home Hub or NVR with live events connected, a battery device follows the hub's own sleep " +
-                "report instead, checked every 5 minutes. To know if a camera can be reached at all, use <b>healthStatus</b>.") + "</p>"
-            ].join("")],
+            rows: [
+                [rlPill("awake", "green"), "It answered the last check", "Nothing to do."],
+                [rlPill("asleep", "blue") + " battery", "Saving its battery", "Normal. It wakes up when something happens."],
+                [rlPill("asleep", "red") + " wired", "It should have answered", "Look for a network problem, or a camera that's overloaded."]
+            ],
+            note: ["info", "Want to know if a camera can be reached at all? Use <b>healthStatus</b> instead."],
+            more: "While a camera is asleep, motion, person, vehicle and the rest keep their last value. They don't reset to inactive.<br><br>" +
+                "Behind a Home Hub or NVR with live events connected, a battery camera follows the Hub's own sleep report, checked every 5 minutes."],
         [id: "firmware", label: "Older firmware", title: "False asleep reports on older firmware", group: "Devices & connections", icon: "pi-exclamation-triangle",
-            body: [
-                "<p>" + ("&#9888; Some E1-series cameras on ~2021-era firmware have a known bug where the camera's " +
-                "web server intermittently returns corrupted data instead of a real response -- not a " +
-                "connectivity problem, just bad data from the camera itself, reported as <b>asleep</b> even " +
-                "though it's online. Tell-tale sign: flips to asleep with no real pattern, and Full logging " +
-                "shows parse errors on GetAiState/GetMdState rather than plain timeouts. Newer firmware on " +
-                "the same camera line doesn't show this.") + "</p>",
-                "<p>" + ("Fix, in order: (1) In the Reolink app, toggle this camera's HTTP/HTTPS off then back " +
-                "on under Network settings and reboot it -- reinitializes the web server. (2) If that doesn't " +
-                "help, check for a firmware update via the Reolink desktop app's Download Center, or contact " +
-                "Reolink support with your model/firmware version. Avoid any 'reset configuration' option " +
-                "unless you actually want to reset the camera.") + "</p>"
-            ].join("")],
+            intro: "Some E1 cameras with firmware from around 2021 send bad data now and then, so they show asleep when they're really online.",
+            rows: [
+                [num(1), "Restart its web server", "In the Reolink app, turn the camera's HTTP and HTTPS off and back on under Network, then reboot it."],
+                [num(2), "Still happening? Update the firmware", "Look in the Reolink desktop app's Download Center, or ask Reolink support with your model and firmware version."]
+            ],
+            note: ["warn", "Don't use <b>reset configuration</b> unless you really want to reset the camera."],
+            more: "<b>How to tell it's this:</b> it goes asleep with no pattern, and at the Full log level you see parse errors on GetAiState or GetMdState instead of timeouts. Newer firmware on the same cameras doesn't do it."],
+
+        // ---------- Camera controls ----------
         [id: "ptz", label: "PTZ presets", title: "PTZ presets", group: "Camera controls", icon: "pi-arrows-alt",
-            body: [
-                "<p>" + ("Reolink has no 'Home' command -- the equivalent is a saved preset. Use " +
-                "<b>Ptz Preset > save here</b> once (commonly preset ID 1) to save wherever the camera is currently " +
-                "pointed, then <b>Ptz Preset > go to</b> with that ID any time to return there.") + "</p>"
-            ].join("")],
+            intro: "Reolink has no Home button. Save a preset and use that instead.",
+            rows: [
+                [num(1), "Point the camera where you want it", "Then run <b>Ptz Preset</b>, <b>save here</b>, with an ID. Most people use 1."],
+                [num(2), "Send it back any time", "Run <b>Ptz Preset</b>, <b>go to</b>, with the same ID."]
+            ]],
         [id: "calibration", label: "PTZ calibration", title: "PTZ calibration", group: "Camera controls", icon: "pi-compass",
-            body: [
-                "<p>" + ("&#9888; Only applies to PTZ-capable cameras (e.g. Trackmix, E1 Zoom) -- non-PTZ cameras " +
-                "just harmlessly error if you try it. Use <b>Ptz > Calibrate</b> if preset recall starts " +
-                "drifting off target over time. It then checks its own progress for a few minutes " +
-                "(ptzCalibrationStatus: Required / Running / Done), or use <b>Check > ptz calibration</b> any time.") + "</p>"
-            ].join("")],
+            intro: "For when a preset no longer lands where it used to.",
+            rows: [
+                [lbl("Fix it"), "Run Ptz, Calibrate", "It takes a few minutes, and the app checks on it for you."],
+                [lbl("See how it's going"), "Look at ptzCalibrationStatus", "Shows Required, Running or Done. <b>Check</b>, <b>ptz calibration</b> reads it any time."]
+            ],
+            note: ["info", "Only for cameras that pan and tilt, like the Trackmix or E1 Zoom. On others it gives an error and does nothing."]],
         [id: "pir", label: "PIR trigger", title: "PIR motion trigger", group: "Camera controls", icon: "pi-bolt",
-            body: [
-                "<p>" + ("Use <b>Set Pir</b> (on/off) to enable or disable a camera's PIR trigger without " +
-                "removing the device. Does NOT stop an in-progress recording -- it removes the trigger that " +
-                "would have woken a battery camera to record. Manual only, no auto-revert timer -- build " +
-                "battery-threshold automation with Rule Machine using the existing battery attribute.") + "</p>",
-                "<p>" + ("Turning PIR off while you're home is a good way to stop recordings and alerts without " +
-                "24/7 recording. If the camera still records with PIR off, turn off <b>Pre-recording</b> for " +
-                "that camera in the Reolink app.") + "</p>"
-            ].join("")],
+            intro: "PIR is the motion sensor that wakes a battery camera. <b>Set Pir</b> turns it on or off.",
+            rows: [
+                [lbl("Off while you're home"), "Stops recordings and alerts", "As long as the camera isn't set to record 24/7."],
+                [lbl("Still recording?"), "Turn off Pre-recording", "It's in the Reolink app, for that camera."]
+            ],
+            note: ["warn", "It stays off until you turn it back on, so have your rule do both."],
+            more: "Turning PIR off doesn't stop a recording that has already started.<br><br>To save a low battery, have a rule turn PIR off when the camera's <b>battery</b> drops below a level you pick."],
         [id: "spotlight", label: "Spotlight", title: "Spotlight and motion", group: "Camera controls", icon: "pi-sun",
-            body: [
-                "<p>" + ("<b>Set Spotlight</b> has two kinds of choices. <b>on</b>/<b>off</b> turn " +
-                "the light on or off right now. <b>auto on</b>/<b>auto off</b> control whether the " +
-                "camera turns the light on by itself for motion at night (Spotlight > Modes in the Reolink app: " +
-                "Night Smart Mode or Off). The <b>spotlightAuto</b> attribute shows the current setting. It updates right " +
-                "away when changed from Hubitat; a change made in the Reolink app shows after a Refresh (read at most every " +
-                "10 minutes) or <b>Check > abilities</b>.") + "</p>",
-                "<p>" + ("<b>Example:</b> keep the patio light from switching on every time you move while you're " +
-                "sitting outside. In Rule Machine, when a Patio switch turns on, use <b>Run Custom Action</b> to " +
-                "send <b>setSpotlight</b> with <b>auto off</b> to that camera. When it turns off, send <b>auto on</b>. " +
-                "One action can target several cameras at once.") + "</p>",
-                "<p>" + ("Turning auto off doesn't turn off a light that's already on; it goes off on its normal " +
-                "timer, or send <b>off</b> in the same rule. Auto on restores the mode the camera had " +
-                "before (for example a schedule), not always Night Smart Mode.") + "</p>",
-                "<p>" + ("<b>Spotlight on</b> is a manual light that Reolink turns off by itself after about " +
-                "3 minutes. A battery camera only keeps its light on while it's awake, so the integration keeps it " +
-                "awake for those 3 minutes (about the same battery use as 3 minutes of live view); sending <b>off</b> " +
-                "ends it early. The <b>spotlight</b> attribute follows the camera. To keep the light on longer, " +
-                "have a rule send <b>on</b> again.") + "</p>",
-                "<p>" + ("Some cameras refuse light changes over the normal API (seen on battery cameras behind a " +
-                "<b>Home Hub Mini</b>). The integration then sends them over the event connection instead, the " +
-                "same way Home Assistant does, so the Device Bridge's event connection needs to be up.") + "</p>",
-                "<p>" + ("<b>Set Spotlight</b> also picks the camera's mode: <b>night smart</b>, <b>on at night</b> or " +
-                "<b>schedule</b> (with optional from and to times, HH:mm). The optional <b>brightness</b> (1 to 100%) is the " +
-                "level for manual on and on at night; <b>brightness only</b> changes just that. <b>Motion brightness only</b> " +
-                "sets the level when motion turns the light on (Light Alert in the Reolink app), a separate setting on " +
-                "floodlights. What else the light does on motion (stay on or flash, and which detections turn it on) " +
-                "stays in the Reolink app.") + "</p>",
-                "<p>" + ("<b>spotlightMode</b>, <b>spotlightSchedule</b>, <b>spotlightBrightness</b> and " +
-                "<b>spotlightMotionBrightness</b> show the camera's " +
-                "settings; a change made in the Reolink app shows after a Refresh. Mode, schedule and brightness use the " +
-                "normal API only, so battery cameras that refuse light changes over it (behind a Home Hub) can't change " +
-                "them from Hubitat yet.") + "</p>"
-            ].join("")],
+            intro: "It's all in one command, <b>Set Spotlight</b>. Pick what you want it to do:",
+            rows: [
+                [lbl("on, off"), "The light, right now", "On turns itself off after about 3 minutes. Send it again to keep it on longer."],
+                [lbl("auto on, auto off"), "Motion turning it on at night", "Auto off won't turn off a light that's already on. Send <b>off</b> too."],
+                [lbl("night smart, on at night, schedule"), "The camera's own mode", "A schedule can have a from and to time, like 18:00."],
+                [lbl("brightness only"), "Normal brightness", "1 to 100%. For turning it on yourself, and for on at night."],
+                [lbl("motion brightness only"), "Brightness when motion turns it on", "1 to 100%. A separate setting on floodlights."]
+            ],
+            note: ["info", "<b>Sitting on the patio?</b> Have a rule send <b>auto off</b> when a Patio switch turns on, and <b>auto on</b> when it turns off. In Rule Machine, that's Run Custom Action, <b>setSpotlight</b>."],
+            more: "<b>Same settings in the Reolink app:</b> auto on and off is Spotlight, Modes. Motion brightness is Light Alert. Whether the light stays on or flashes, and what sets it off, is only in the Reolink app.<br><br>" +
+                "<b>Auto on</b> goes back to the mode the camera had before, like a schedule, not always Night Smart Mode.<br><br>" +
+                "<b>Battery cameras:</b> the light only stays on while the camera is awake, so the app keeps it awake for those 3 minutes. That uses about as much battery as 3 minutes of live view. Sending <b>off</b> ends it early.<br><br>" +
+                "<b>Battery cameras behind a Home Hub:</b> some refuse light changes the normal way (seen on a Home Hub Mini). On, off, and auto then go over the live event connection, so the Device Bridge has to be connected. Mode, schedule and brightness can't be changed from Hubitat on those cameras yet.<br><br>" +
+                "<b>What the device shows:</b> spotlight, spotlightAuto, spotlightMode, spotlightSchedule, spotlightBrightness and spotlightMotionBrightness. " +
+                "A change made in the Reolink app shows after a Refresh. For spotlightAuto, Refresh reads it at most every 10 minutes, or use <b>Check</b>, <b>abilities</b>."],
+
+        // ---------- Recording & snapshots ----------
         [id: "recording", label: "Recording presets", title: "Recording presets", group: "Recording & snapshots", icon: "pi-video",
-            body: [
-                "<p>" + ("Two independent controls: the bridge device's own <b>On/Off switch</b> is the NVR's " +
-                "master switch (every channel at once -- no per-channel targeting, that's a hardware/API " +
-                "limitation). Loading a <b>preset</b> writes a named, per-channel schedule from the Recording " +
-                "Presets page. In practice: turn the master switch on once and leave it, then use presets to " +
-                "control what each channel actually records. A channel left as \"Don't manage\" in a preset " +
-                "is skipped -- its existing schedule stays untouched -- which is how to keep a battery-class " +
-                "channel out of a preset meant for wired ones. Every preset write is a fresh read-modify-write " +
-                "against the channel's current schedule, never a cached/restored snapshot.") + "</p>",
-                "<p>" + ("&#9888; <b>A preset's schedule covers continuous and AI/motion-triggered recording " +
-                "together, not separately.</b> Confirmed against real hardware: a channel has one time-table " +
-                "for continuous (\"TIMING\") and separate tables per AI type -- but a preset here sets all of " +
-                "them to the same hours. So \"Continuous 6pm-6am\" also limits AI-triggered clips to that same " +
-                "window. To get continuous-only-at-certain-hours while still catching AI events any time, use " +
-                "two presets (e.g. \"Daytime\"/\"Nighttime\") switched by a time-based Rule Machine schedule.") + "</p>",
-                "<p>" + ("<b>Presets set schedules, they don't start a recording.</b> To record right now, use the " +
-                "camera's <b>Manual Record</b> command (see Manual recording). Recording control was built and tested " +
-                "on an NVR; on a Home Hub it's untested. Battery cameras usually record on events only, so a 24/7 " +
-                "schedule may not apply to them.") + "</p>"
-            ].join("")],
+            intro: "A preset is a saved recording schedule for each camera on your NVR. Load one to switch schedules.",
+            rows: [
+                [num(1), "Turn on the bridge's switch and leave it on", "It's the NVR's master recording switch, for every camera at once."],
+                [num(2), "Build your presets", "On the Recording Presets page. Pick <b>Don't manage</b> for any camera the preset should leave alone."],
+                [num(3), "Load one from a rule", "Like one preset for Away and another for Home."]
+            ],
+            note: ["warn", "A preset's hours cover motion clips too. Continuous from 6pm to 6am means no motion clips during the day. For both, make a day preset and a night preset, and switch them by time."],
+            more: "<b>Presets don't start a recording.</b> They only set the schedule. To record right now, use <b>Manual Record</b>.<br><br>" +
+                "<b>Don't manage</b> keeps the camera's own schedule as it is, which is handy for battery cameras.<br><br>" +
+                "<b>Tested on an NVR.</b> It hasn't been tested on a Home Hub. Battery cameras usually record on events only, so a 24/7 schedule may do nothing for them."],
         [id: "manualrec", label: "Manual recording", title: "Manual recording", group: "Recording & snapshots", icon: "pi-circle-fill",
-            body: [
-                "<p>" + ("Use <b>Manual Record</b> on a camera or doorbell to record now, for example when another " +
-                "sensor sees motion. Turn it <b>on</b> with optional seconds (1 to 600, default 600); it stops by " +
-                "itself, or use <b>off</b> to stop sooner. The <b>Manual Record</b> attribute shows on/off.") + "</p>",
-                "<p>" + ("<b>Works on cameras that record on events only</b>, wired and battery (tested behind a Home " +
-                "Hub Pro: the clip saves to the hub). With <b>continuous</b> recording it's redundant, since the camera " +
-                "is already recording; that footage shows in playback once each recording file closes (often hourly). " +
-                "In playback, look at the timeline for that time, since a manual clip isn't tagged as motion or person.") + "</p>",
-                "<p>" + ("The clip runs a little longer than the seconds you set, because of the camera's " +
-                "<b>Post-recording</b> time in the Reolink app.") + "</p>",
-                "<p>" + ("&#9888; <b>Battery cameras stay awake while recording</b>, so keep it short. Their FTP upload " +
-                "only sends motion clips, so manual clips aren't uploaded by FTP. A change made in the Reolink app " +
-                "isn't shown on the attribute. On NVR firmware 3.5.1 and 3.6.x, some NVRs reject manual recording " +
-                "(a known Reolink firmware bug); the app then logs a warning and nothing changes.") + "</p>"
-            ].join("")],
+            intro: "Record right now, like when another sensor sees motion.",
+            rows: [
+                [lbl("Start"), "Manual Record, on", "Add how many seconds, 1 to 600. It stops by itself. Leave it blank for 600."],
+                [lbl("Stop early"), "Manual Record, off", "The Manual Record attribute shows on or off."],
+                [lbl("Find the clip"), "Look at that time in playback", "It isn't tagged as motion or person."]
+            ],
+            note: ["warn", "Battery cameras stay awake the whole time, so keep it short."],
+            more: "<b>Works on</b> cameras that record on events only, wired and battery (tested behind a Home Hub Pro, where the clip saves to the Hub). " +
+                "If a camera already records 24/7 you don't need it. That footage shows in playback once each file closes, often hourly.<br><br>" +
+                "<b>A little longer than you set?</b> That's the camera's <b>Post-recording</b> time in the Reolink app.<br><br>" +
+                "<b>FTP:</b> battery cameras only upload motion clips, so manual ones aren't sent.<br><br>" +
+                "<b>Started in the Reolink app?</b> That doesn't show on the attribute.<br><br>" +
+                "<b>NVR firmware 3.5.1 and 3.6.x:</b> some NVRs refuse manual recording, a known Reolink bug. The app logs a warning and nothing changes."],
         [id: "snapshots", label: "Snapshot tiles", title: "Snapshot tiles on dashboards", group: "Recording & snapshots", icon: "pi-image",
-            body: [
-                "<p>" + ("<b>Setup:</b> on the camera's device page, run <b>Take Snapshot</b> once. That creates the " +
-                "<b>snapshotUrl</b> attribute. On the dashboard, add a tile with the <b>Image</b> template, paste that URL, " +
-                "and set the tile's refresh to the device's <b>Snapshot interval</b> or longer (default 30s). " +
-                "The URL stays the same, so you only set it up once.") + "</p>",
-                "<p>" + ("<b>How it refreshes:</b> the URL points at this app on your hub, not the camera. When a tile or " +
-                "browser loads it and the saved image is older than the Snapshot interval, the app gets a new one from " +
-                "the camera first. Cameras are only asked while something is showing the image, and a tile refreshing " +
-                "faster than the Snapshot interval just gets the same picture again.") + "</p>",
-                "<p>" + ("<b>Exceptions:</b> a battery device that's asleep keeps its last image instead of being woken. " +
-                "While a source has fallen back to polling, its images refresh at most every 5 minutes. " +
-                "Take Snapshot always gets a new image right away.") + "</p>",
-                "<p>" + ("<b>Picture not changing?</b> Make sure you're on 1.6.20 or newer, check the tile uses the current " +
-                "snapshotUrl (run Take Snapshot again if the device was re-created), and set the app's log level to " +
-                "Normal to see failed snapshot requests.") + "</p>"
-            ].join("")],
+            intro: "Put a camera picture on a dashboard. You only set it up once.",
+            rows: [
+                [num(1), "Run Take Snapshot", "On the camera's device page. This fills in <b>snapshotUrl</b>."],
+                [num(2), "Add an Image tile", "Paste the snapshotUrl into it."],
+                [num(3), "Set how often the tile refreshes", "Use the device's <b>Snapshot interval</b> or longer. The default is 30 seconds."]
+            ],
+            note: ["info", "<b>Picture not changing?</b> Check that the tile has the current snapshotUrl. If the camera's device was made again, run Take Snapshot again."],
+            more: "<b>How it works:</b> the tile gets its picture from this app, not the camera. If the saved one is older than the Snapshot interval, the app gets a new one first. " +
+                "Cameras are only asked while something is showing the picture, and refreshing the tile faster just shows the same one again.<br><br>" +
+                "<b>Battery camera asleep:</b> it keeps the last picture instead of waking up.<br><br>" +
+                "<b>Live events down:</b> pictures update at most every 5 minutes. Take Snapshot always gets a new one right away.<br><br>" +
+                "<b>Still stuck?</b> Set the app's log level to Normal to see snapshots that failed."],
+
+        // ---------- Logging ----------
         [id: "logging", label: "Log levels", title: "Log levels", group: "Logging", icon: "pi-file",
-            body: [
-                "<p>" + (logLevelPill("Errors Only") + " Default. Warnings and errors only.") + "</p>",
-                "<p>" + (logLevelPill("Normal") + " Errors, plus meaningful one-time events: logins, " +
-                "asleep/awake, devices created, config changes. Routine unchanged polls log nothing.") + "</p>",
-                "<p>" + (logLevelPill("Full") + " Everything, including every routine poll step. " +
-                "<b>Automatically reverts to Errors Only after 60 minutes.</b>") + "</p>",
-                "<p>" + ("&#9888; It's normal for Errors Only/Normal to show nothing for long stretches -- that means " +
-                "nothing worth flagging happened, not that the app stopped working. Switch to Full temporarily " +
-                "to confirm it's actually running.") + "</p>"
-            ].join("")]
+            rows: [
+                [logLevelPill("Errors Only"), "Only when something's wrong", "The default."],
+                [logLevelPill("Normal"), "Errors, plus things worth knowing", "Logins, asleep and awake, new devices, and settings changes."],
+                [logLevelPill("Full"), "Everything", "Goes back to Errors Only after 60 minutes."]
+            ],
+            note: ["ok", "Quiet logs are good. If you want to be sure it's running, switch to Full for a minute."]]
     ]
-    def order = ["sources", "network", "compatibility", "removal", "ids", "polling", "events",
-                 "sleep", "firmware", "ptz", "calibration", "pir", "spotlight", "recording", "manualrec", "snapshots", "logging"]
-    // Topics missing from "order" are appended rather than silently dropped.
-    order.collect { id -> topics.find { it.id == id } }.findAll() + topics.findAll { !order.contains(it.id) }
 }
 
 /** Checks the minimum firmware that includes native source discovery.

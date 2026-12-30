@@ -1,10 +1,11 @@
 /**
  * Reolink Doorbell (Component Driver)
- * Version: 1.6.26
+ * Version: 1.6.27
  *
  * Same delegation as Reolink Camera, plus a visitor (button press) event: "pushed 1" for a ring,
  * separate from person/motion detection.
  *
+ * v1.6.27 -- Version sync (tips redesign is in the app).
  * v1.6.26 -- healthStatus attribute (online/offline, set by the app). sleepStatus follows the Hub/NVR's sleep flag.
  * v1.6.25 -- Version sync (spotlight motion brightness is in the app and Camera driver).
  * v1.6.24 -- Version sync; spotlight brightness and mode are in the app and Camera driver.
