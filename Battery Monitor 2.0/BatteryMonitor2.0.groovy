@@ -3256,7 +3256,7 @@ private List tipsTopics() {
                 "Progress shows under it, for example <b>3/5 samples &middot; 3/5 days</b>.</p>" +
                 "<p>It needs <b>5 readings</b> over <b>5 days</b> (<b>7 readings</b> for locks, smoke, and CO detectors). " +
                 "Devices that rarely report finish after <b>14 days</b> with 2 or more readings.</p>" +
-                "<p>A replacement battery usually skips this. It starts from the last battery's drain, then updates from its own readings.</p>"],
+                "<p>A replacement battery usually skips this. It starts with the last battery's drain and shows <b>From last battery</b> under it. After about a week, it switches to its own readings and the note goes away.</p>"],
 
         // ---------- Reading the report ----------
         [id: "levels", label: "Battery levels", title: "Battery level colors", group: "Reading the report", icon: "pi-bolt",

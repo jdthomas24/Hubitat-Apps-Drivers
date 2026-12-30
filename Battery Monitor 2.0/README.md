@@ -28,7 +28,7 @@ then Save.
 3. Tap **Done**. That's required before the reports fill in.
 4. Optional: set up **Notifications**, **Scan interval & dates** (scan timing, date format and 12/24-hour clock), **Auto-detection**, and battery types under **Device management**.
 
-New devices take about a week. Drain shows **Learning** until it has 5 readings over 5 days (7 for locks, smoke and CO detectors). A replacement battery starts from the last battery's drain instead, so drain shows right away as long as the old battery was tracked for at least a week.
+New devices take about a week. Drain shows **Learning** until it has 5 readings over 5 days (7 for locks, smoke and CO detectors). A replacement battery starts from the last battery's drain instead, so drain shows right away as long as the old battery was tracked for at least a week. It says **From last battery** under it until the new battery has about a week of its own readings.
 
 ## Reading the report
 
