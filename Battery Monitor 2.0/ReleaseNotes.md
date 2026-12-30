@@ -1,4 +1,4 @@
-**Release: Battery Monitor 2.0 v2.8.1**
+**Release: Battery Monitor 2.0 v2.8.2**
 Log a battery replacement right from the Replacement history page.
 
 **Problem:**

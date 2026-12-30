@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.1
+ * Version: 2.8.2
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,7 +8,7 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
- * v2.8.1 -- Log a replacement from the Replacement history page. A manual entry clears any staged
+ * v2.8.2 -- Log a replacement from the Replacement history page. A manual entry clears any staged
  *    auto-detection for that device, so one battery change can't be logged twice.
  * v2.8.0 -- Cliff slide detection: alert when a cliff-enabled device falls a set % below its highest reading
  *    in a recent window (default 50% in 12h), so a crash in smaller steps, or one interrupted by a voltage
@@ -52,12 +52,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.1",
+    version: "2.8.2",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.1"
+@Field static final String APP_VERSION = "2.8.2"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -2839,7 +2839,7 @@ def historyPage() {
     dynamicPage(name: "historyPage", title: "Battery Replacement History", install: false) {
         section {
             paragraph rawHtml: true, bmPageCss() + "<div class='bm-h'>Log a replacement</div>" +
-                "<div class='bm-hint'>Changed a battery the app didn't catch? Pick the device and log it.</div>" + bmMsgHtml(msg)
+                "<div class='bm-hint'>Changed a battery and don't see it below? Pick the device to add it.</div>" + bmMsgHtml(msg)
             input "histLogDevice", "enum", title: "", description: "Pick a device",
                   options: devList.collectEntries { d -> [(d.id as String): "${d.displayName} (${currentLevel(d)}%)".toString()] },
                   required: false, submitOnChange: true, width: 6
