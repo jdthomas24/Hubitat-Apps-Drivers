@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.3
+ * Version: 2.8.4
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,7 +8,7 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
- * v2.8.3 -- Replacement history shows one row per device: the battery in use and how long the last one
+ * v2.8.4 -- Replacement history shows one row per device: current level, the battery in use and how long the last one
  *    lasted. Display only, every entry is still stored. Reset drain history added to the same page.
  * v2.8.2 -- Log a replacement from the Replacement history page. A manual entry clears any staged
  *    auto-detection for that device, so one battery change can't be logged twice.
@@ -54,12 +54,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.3",
+    version: "2.8.4",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.3"
+@Field static final String APP_VERSION = "2.8.4"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -2891,19 +2891,20 @@ def historyPage() {
                     hubLink("/device/edit/${dev.id}", displayName)
                 def info = dev ? getCatalogBatteryInfo(dev) : null
                 "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}</td>" +
-                    "<td>${displayDate(r)}</td><td>${r.level}%</td><td>${dev ? daysText(daysInUse(r)) : ""}</td>" +
+                    "<td>${dev ? "${currentLevel(dev)}%" : ""}</td><td>${displayDate(r)}</td><td>${dev ? daysText(daysInUse(r)) : ""}</td>" +
                     "<td>${last != null ? "<b>${last > 0 ? daysText(last) : 'Under a day'}</b>" : ""}</td><td style='text-align:right;'>${historyTypePill(r.type)}</td></tr>"
             }.join("")
+            href(name: "toFullHistory", page: "deviceActionsPage",
+                 title: "<i class='fa-solid fa-list' style='margin-right:6px;'></i>See every past battery for a device",
+                 description: "Opens Device actions", width: 6)
             paragraph rawHtml: true, "<div style='overflow-x:auto;'><table class='bm-table'>" +
-                "<thead><tr><th>Device</th><th>Replaced</th><th>Started at</th><th>In use</th><th>Last battery</th><th style='text-align:right;'>Type</th></tr></thead>" +
+                "<thead><tr><th>Device</th><th>Level now</th><th>Replaced</th><th>In use</th><th>Last battery</th><th style='text-align:right;'>Type</th></tr></thead>" +
                 "<tbody>${rowsHtml}</tbody></table></div>" +
                 hubLinkScript()
         }
         section {
-            href(name: "toFullHistory", page: "deviceActionsPage",
-                 title: "<i class='fa-solid fa-list' style='margin-right:6px;'></i>See every entry for a device", description: "", width: 6)
             href(name: "toDeleteHistory", page: "deleteHistoryPage",
-                 title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "", width: 6)
+                 title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "")
         }
     }
 }

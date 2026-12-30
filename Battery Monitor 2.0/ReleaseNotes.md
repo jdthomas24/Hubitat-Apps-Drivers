@@ -1,4 +1,4 @@
-**Release: Battery Monitor 2.0 v2.8.3**
+**Release: Battery Monitor 2.0 v2.8.4**
 Replacement history is easier to read, and you can log a new battery right from it.
 
 **Problem:**
@@ -7,7 +7,7 @@ Replacement history is easier to read, and you can log a new battery right from 
 - After a big jump in battery level, the app waits for a newer report (or up to 12 hours) before logging a replacement on its own. Logging it by hand during that wait didn't cancel it, so the same battery change could be logged twice.
 
 **The Fix:**
-- **Replacement history** now shows **one line per device**: when the battery went in, how long it's been in use, and how long the **last battery** lasted. Every entry is still kept, and the full list for a device is under Device actions.
+- **Replacement history** now shows **one line per device**: its level now, when the battery went in, how long it's been in use, and how long the **last battery** lasted. Every entry is still kept, and **See every past battery for a device** above the list opens the full history.
 - **Log or reset a battery** is at the top of the same page. Pick the device, then **Log replacement** (new battery) or **Reset drain history** (same battery, start its numbers over).
 - Logging by hand clears the wait for that device, so the automatic entry no longer follows. This applies to the history page, Device actions and Bulk actions.
 - A dead battery (5% or below) logged by hand before the device reports its new level is no longer logged again when that report comes in over the next 3 days.

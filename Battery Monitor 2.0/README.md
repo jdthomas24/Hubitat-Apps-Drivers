@@ -57,7 +57,7 @@ New devices take about a week. Health shows **Pending** until it has 5 samples o
 
 A new battery is logged on its own when the level jumps by at least the minimum (default 30%), is confirmed by a newer battery report within 48 hours (or holds for 12 hours), and the device has some history (or the old battery was at 5% or below). Detections are at least 12 hours apart. If a battery change isn't listed (a smaller jump, an integrated battery, an unreliable reporter), add it at the top of **Replacement history**. Logging by hand clears any automatic detection still waiting on that device.
 
-The page shows one line per device: when the battery went in, how long it's been in use, and how long the last one lasted. Every entry is kept, and a device's full list is under **Device actions**. You can also reset a device's drain history from this page. If a replacement was logged by mistake, delete that device's newest history entry: the previous battery's data comes back with it.
+The page shows one line per device: its level now, when the battery went in, how long it's been in use, and how long the last one lasted. Every entry is kept, and a device's full list is under **Device actions**. You can also reset a device's drain history from this page. If a replacement was logged by mistake, delete that device's newest history entry: the previous battery's data comes back with it.
 
 ## Li-ion cliff alerts
 
