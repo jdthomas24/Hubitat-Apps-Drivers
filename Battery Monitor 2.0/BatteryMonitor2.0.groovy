@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.5
+ * Version: 2.8.6
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,6 +8,8 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
+ * v2.8.6 -- A detected battery change shows in the history right away (on top, tagged) instead of after it is
+ *    logged. A device's first change shows "At least N days", counted from when the app started watching it.
  * v2.8.5 -- Plain wording, display only (health() and trend values are unchanged): drain reads Normal, High or
  *    Learning, levels are a colored %. Tag for a new battery that is detected but not logged yet. Past
  *    batteries open in the history list. Auto-detection moved to Settings. Replacement history shows one row per device: current level, the battery in use and how long the last one
@@ -56,12 +58,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.5",
+    version: "2.8.6",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.5"
+@Field static final String APP_VERSION = "2.8.6"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -1138,7 +1140,7 @@ def detectReplacement(device, newLevel, oldLevel) {
             }
             dropPending(device.id)
             data.zeroCount = 0
-            logReplacement(device, newLevel, false)
+            logReplacement(device, newLevel, false, pending.stagedAt as Long)
             if (debugMode) log.debug "${device.displayName}: replacement CONFIRMED — ${pending.oldLevel}% → ${newLevel}%"
             return
         }
@@ -1218,7 +1220,7 @@ def confirmPendingReplacements() {
 
         def histData = state.history[device.id]
         if (histData) histData.zeroCount = 0
-        logReplacement(device, currentLevel, false)
+        logReplacement(device, currentLevel, false, pending.stagedAt as Long)
         toRemove << deviceId
         if (debugMode) log.debug "${device.displayName}: replacement CONFIRMED by scan — level ${currentLevel}% held ≥${sustainThresh}%"
     }
@@ -1476,7 +1478,7 @@ def getBatteryLevelDisplay(level, device = null) {
 // ============================================================
 // ===================== BATTERY REPLACEMENT LOGGER ==========
 // ============================================================
-def logReplacement(device, newLevel, manual = false) {
+def logReplacement(device, newLevel, manual = false, Long detectedAt = null) {
     if (!device) return
     String devId = device.id as String
     if (manual) dropPending(device.id)
@@ -1496,11 +1498,16 @@ def logReplacement(device, newLevel, manual = false) {
         state.trend[device.id] = "Stable"
     }
 
+    // First logged change: the old battery's real start is unknown, so keep when the app started watching it
+    boolean firstLog = !(state.replacements ?: []).any { it.type != "restored" && (it.deviceId as String) == devId }
+    Long watched     = firstLog ? data.firstSeenDate as Long : null
+
     // Archive the outgoing cycle (deleting this entry restores it) and seed the new one from its pace
     long t = now()
+    long entryTime = detectedAt ?: t   // dated when the new battery was seen, not when it was confirmed
     Double seed = priorCycleDrain(data)
     def archive = state.cycleArchive ?: [:]
-    archive[devId] = [entryTime: t, trend: state.trend[device.id], data: copyCycle(data)]
+    archive[devId] = [entryTime: entryTime, trend: state.trend[device.id], data: copyCycle(data)]
     state.cycleArchive = archive
 
     data.drain                 = seed != null ? seed : 0.3
@@ -1524,10 +1531,10 @@ def logReplacement(device, newLevel, manual = false) {
         deviceId: device.id,
         device:   device.displayName,
         level:    newLevel,
-        date:     new Date(t).format("MM/dd/yyyy", location.timeZone),
-        time:     t,
+        date:     new Date(entryTime).format("MM/dd/yyyy", location.timeZone),
+        time:     entryTime,
         type:     manual ? "manual" : "auto"
-    ]
+    ] + (watched ? [watchedSince: watched] : [:])
     state.replacements = state.replacements.sort { a, b -> replacementTime(b) <=> replacementTime(a) }.take(100)
 
     state.history[device.id] = data
@@ -2321,14 +2328,40 @@ private boolean isConfirming(device) {
 
 private String confirmTag() { "<div style='margin:3px 0 0 -4px;'>${bmPill('New battery detected, will log automatically', 'amber')}</div>" }
 
-/** How long the last battery lasted; opens to list every earlier one. reps = one device, newest first. */
-private String pastBatteriesHtml(List reps) {
-    def past = reps.drop(1).collect { [r: it, days: lastedDays(it, reps)] }.findAll { it.days != null }
-    if (!past) return ""
-    def txt = { Integer n -> n > 0 ? daysText(n) : "Under a day" }
-    return "<details class='bm-past'><summary><b>${txt(past[0].days)}</b></summary>" +
-        past.collect { "<div>In ${displayDate(it.r)}, lasted ${txt(it.days).toLowerCase()}</div>" }.join("") + "</details>"
+private long stagedTime(device) { (state.pendingReplacement?.get(device.id)?.stagedAt ?: 0L) as long }
+
+/** When the app started watching the battery an entry replaced, for a device's first logged change. */
+private Long watchedSince(Map r) {
+    if (r?.watchedSince) return r.watchedSince as Long
+    def arc = canRestore(r) ? state.cycleArchive?.get(r.deviceId as String) : null
+    return arc?.data?.firstSeenDate as Long
 }
+
+/**
+ * How long the last battery lasted; opens to list earlier ones. reps = one device's entries, newest first.
+ * staged = time of a detected change not logged yet (0 if none). The oldest battery has no logged start,
+ * so it shows "at least" the days since the app started watching it.
+ */
+private String pastBatteriesHtml(List reps, Long staged = 0L, device = null) {
+    def txt  = { n -> n > 0 ? daysText(n as Integer) : "Under a day" }
+    def past = []
+    reps.eachWithIndex { r, i ->
+        Integer n = i || !staged ? lastedDays(r, reps) : r.type == "restored" ? null : daysBetween(replacementTime(r), staged)
+        if (n != null) past << [short: txt(n), text: "In ${displayDate(r)}, lasted ${txt(n).toLowerCase()}"]
+    }
+    def logged = reps.findAll { it.type != "restored" }
+    Long since = logged ? watchedSince(logged[-1]) : staged ? state.history?.get(device?.id)?.firstSeenDate as Long : null
+    long end   = logged ? replacementTime(logged[-1]) : (staged ?: 0L)
+    if (since && end) {
+        Integer n = daysBetween(since, end)
+        if (n > 0) past << [short: "At least ${daysText(n)}", text: "Before ${displayDate([time: end])}, lasted at least ${daysText(n)}"]
+    }
+    if (!past) return ""
+    if (past.size() == 1) return "<b>${past[0].short}</b>"
+    return "<details class='bm-past'><summary><b>${past[0].short}</b></summary>" + past.collect { "<div>${it.text}</div>" }.join("") + "</details>"
+}
+
+private Integer daysBetween(long a, long b) { Math.round((b - a) / (DAY_MS as double)) as Integer }
 
 private String lastedCell(Map r, List all) {
     if (r?.type == "restored") return "<span class='bm-muted'>—</span>"
@@ -2901,30 +2934,28 @@ def historyPage() {
         }
         section {
             paragraph rawHtml: true, "<div class='bm-h'>History</div>" +
-                "<div class='bm-hint'>Tap a device to open its page. Tap the days under <b>Last battery</b> to see older ones.</div>"
+                "<div class='bm-hint'>Tap a device to open its page. Tap the days under <b>Last battery</b> to see older ones, when there are any.</div>"
             def waiting = devList.findAll { isConfirming(it) }
             if (!state.replacements && !waiting) {
                 paragraph "No battery replacements have been logged yet."
                 return
             }
-            def allReps  = state.replacements ?: []
             def devFor   = { r -> r.deviceId ? autoDevices?.find { (it.id as String) == (r.deviceId as String) } : autoDevices?.find { it.displayName == r.device } }
-            def byDevice = allReps.sort(false) { a, b -> replacementTime(b) <=> replacementTime(a) }
+            def byDevice = (state.replacements ?: []).sort(false) { a, b -> replacementTime(b) <=> replacementTime(a) }
                                   .groupBy { r -> (devFor(r)?.id ?: r.deviceId ?: r.device) as String }
-            // First-time replacements have no logged row yet
-            def newRows  = waiting.findAll { !byDevice.containsKey(it.id as String) }.collect { d ->
-                "<tr><td>${hubLink("/device/edit/${d.id}", bmEsc(d.displayName))}${confirmTag()}</td><td>${currentLevel(d)}%</td><td></td><td></td><td></td><td></td></tr>"
-            }.join("")
-            def rowsHtml = newRows + byDevice.values().collect { List reps ->
-                def r    = reps[0]
-                def dev  = devFor(r)
-                def displayName = bmEsc(dev ? dev.displayName : r.device)
-                def nameHtml = !dev ? "<span class='bm-muted'>${displayName} <em>(device removed)</em></span>" :
-                    hubLink("/device/edit/${dev.id}", displayName)
+            // Detected but not logged yet: on top, shown as already replaced
+            def items = waiting.sort(false) { a, b -> stagedTime(b) <=> stagedTime(a) }.collect { [dev: it, reps: byDevice[it.id as String] ?: [], staged: stagedTime(it)] }
+            def onTop = items.collect { it.dev.id as String }
+            byDevice.each { key, reps -> if (!onTop.contains(key)) items << [dev: devFor(reps[0]), reps: reps, staged: 0L] }
+            def rowsHtml = items.collect { Map item ->
+                def dev  = item.dev
+                def r    = item.staged ? [time: item.staged] : item.reps[0]
+                def name = bmEsc(dev ? dev.displayName : r.device)
+                def nameHtml = dev ? hubLink("/device/edit/${dev.id}", name) : "<span class='bm-muted'>${name} <em>(device removed)</em></span>"
                 def info = dev ? getCatalogBatteryInfo(dev) : null
-                "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}${dev && isConfirming(dev) ? confirmTag() : ''}</td>" +
+                "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}${item.staged ? confirmTag() : ''}</td>" +
                     "<td>${dev ? "${currentLevel(dev)}%" : ""}</td><td>${displayDate(r)}</td><td>${dev ? daysText(daysInUse(r)) : ""}</td>" +
-                    "<td>${pastBatteriesHtml(reps)}</td><td style='text-align:right;'>${historyTypePill(r.type)}</td></tr>"
+                    "<td>${pastBatteriesHtml(item.reps, item.staged as Long, dev)}</td><td style='text-align:right;'>${item.staged ? "" : historyTypePill(r.type)}</td></tr>"
             }.join("")
             paragraph rawHtml: true, "<div style='overflow-x:auto;'><table class='bm-table'>" +
                 "<thead><tr><th>Device</th><th>Level now</th><th>Replaced</th><th>In use</th><th>Last battery</th><th style='text-align:right;'>Type</th></tr></thead>" +
@@ -3257,7 +3288,7 @@ private List tipsTopics() {
             body: "<p>Batteries only drain on their own, so a significant upward jump means a new battery was installed. " +
                 "Battery Monitor watches for these jumps and logs the replacement automatically.</p>" +
                 "<p><b>New battery detected, will log automatically</b> means the app sees the new battery and is making sure it's real. It logs after the next battery report, " +
-                "or on the first scan after 12 hours. You don't need to do anything, but you can log it yourself on the Replacement history page.</p>",
+                "or on the first scan after 12 hours. Until then it's already at the top of Replacement history. You don't need to do anything.</p>",
             checklist: [
                 [title: "Jump meets the minimum", detail: "Default 30%, set under Settings, Auto-detection."],
                 [title: "Confirmed by a newer reading", detail: "A newer battery report must hold the jump within 48 hours, or the level must hold 12 hours. A forced scan of the same reading doesn't count."],
@@ -3269,6 +3300,8 @@ private List tipsTopics() {
         [id: "manage", label: "Logging and managing", title: "Logging and managing batteries", group: "Replacements", icon: "pi-cog",
             body: "<p><b>Replacement history</b> is the place to log a new battery or reset drain history. It shows one line per device. " +
                 "Tap the days under <b>Last battery</b> to see older ones.</p>" +
+                "<p><b>At least</b> means that battery was already in the device when the app started watching it, so its real start date isn't known. " +
+                "From the next change on, the days are exact.</p>" +
                 "<p><b>Log replacement</b> is for a new battery. <b>Reset drain history</b> is for the same battery, when you want its drain numbers to start over.</p>" +
                 "<p><b>Device management</b> has battery types, ignored devices, and bulk actions.</p>" +
                 "<p><b>Bulk Actions</b> apply to several devices at once, with a 60-second cooldown to prevent accidental repeats.</p>" +

@@ -1,10 +1,10 @@
 {
     "packageName": "Battery Monitor 2.0",
-    "releaseNotes": "v2.8.5: Easier to read. Health is now Drain (Normal, High or Learning), with a Time left column. A tag shows when a new battery is detected. Replacement history has one line per device, and you can log a new battery there. Auto-detection moved to Settings. Notification wording changed, so check any rule that reads it. No Done needed. v2.8.0: Cliff alerts also catch a fast slide in smaller drops: an urgent alert when a cliff-enabled device falls 50% below its highest reading in the last 12 hours (adjustable). One alert per cliff.",
+    "releaseNotes": "v2.8.6: Easier to read. Health is now Drain (Normal, High or Learning), with a Time left column. A new battery shows up right away with a tag, before it is logged. Replacement history has one line per device, and you can log a new battery there. Auto-detection moved to Settings. Notification wording changed, so check any rule that reads it. No Done needed. v2.8.0: Cliff alerts also catch a fast slide in smaller drops: an urgent alert when a cliff-enabled device falls 50% below its highest reading in the last 12 hours (adjustable). One alert per cliff.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Battery%20Monitor%202.0",
     "communityLink": "https://community.hubitat.com/t/release-battery-monitor-2-0/162329",
     "author": "jdthomas24",
-    "version": "2.8.5",
+    "version": "2.8.6",
     "minimumHEVersion": "2.3.0",
     "dateReleased": "2026-12-30",
     "category": "Convenience",

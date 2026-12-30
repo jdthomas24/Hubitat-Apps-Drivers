@@ -1,4 +1,4 @@
-**Release: Battery Monitor 2.0 v2.8.5**
+**Release: Battery Monitor 2.0 v2.8.6**
 Easier to read, and easier to log a new battery.
 
 **Problem:**
@@ -9,8 +9,8 @@ Easier to read, and easier to log a new battery.
 **The Fix:**
 - **Plain words.** The level is a colored percentage. **Health** is now **Drain**, and it's either **Normal** or **High** (take a look). New devices show **Learning**. **Time left** has its own column.
 - **Draining faster lately** replaces Moderate Drain and Heavy Drain. It was fine before, and something changed.
-- **New battery detected, will log automatically.** A new tag shows the app has seen your new battery, so you don't have to wonder.
-- **Replacement history** shows one line per device, with how long the last battery lasted. Tap the days to see older ones.
+- **New batteries show up right away.** The device moves to the top of the history with a **New battery detected, will log automatically** tag, so you know the app saw it.
+- **Replacement history** shows one line per device, with how long the last battery lasted. Tap the days to see older ones. **At least** means the battery was already in when the app started watching.
 - **Log a replacement** or **reset drain history** at the top of that same page. Logging by hand no longer creates a second entry.
 - **Auto-detection** is now under **Settings** on the main page.
 - The tips, notifications and web portal use the same words.
