@@ -17,7 +17,6 @@ Cameras and doorbells now show whether they're online or offline.
 - HPM users: update through HPM now
 - Built-in users: no action needed, fixes come with a future Hubitat platform update (possibly sooner on beta firmware)
 
-Thanks @USERNAME for asking for this.
 
 ---
 
