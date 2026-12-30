@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.2
+ * Version: 2.8.3
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,6 +8,8 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
+ * v2.8.3 -- Replacement history shows one row per device: the battery in use and how long the last one
+ *    lasted. Display only, every entry is still stored. Reset drain history added to the same page.
  * v2.8.2 -- Log a replacement from the Replacement history page. A manual entry clears any staged
  *    auto-detection for that device, so one battery change can't be logged twice.
  * v2.8.0 -- Cliff slide detection: alert when a cliff-enabled device falls a set % below its highest reading
@@ -52,12 +54,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.2",
+    version: "2.8.3",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.2"
+@Field static final String APP_VERSION = "2.8.3"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -459,7 +461,7 @@ def mainPage() {
                  description: "Levels, health, drain, and what needs attention", width: 4, style: "margin:8px;")
             href(name: "toHistory", page: "historyPage",
                  title: "<i class='fa-solid fa-clock-rotate-left' aria-hidden='true'></i>Replacement history",
-                 description: "See the log or add a replacement", width: 4, style: "margin:8px;")
+                 description: "Log a new battery, see how long each lasted", width: 4, style: "margin:8px;")
             href(name: "toDevManage", page: "deviceManagePage",
                  title: "<i class='fa-solid fa-screwdriver-wrench' aria-hidden='true'></i>Device management",
                  description: "Types, replacements, bulk actions, detection", width: 4, style: "margin:8px;")
@@ -2288,6 +2290,15 @@ private Integer lastedDays(Map r, List all) {
     return Math.round((nt - t) / (DAY_MS as double)) as Integer
 }
 
+/** Calendar days since a battery went in. */
+private Integer daysInUse(Map r) {
+    long t = replacementTime(r)
+    if (!t) return null
+    return Math.round((new Date().clearTime().time - new Date(t).clearTime().time) / (DAY_MS as double)) as Integer
+}
+
+private String daysText(Integer d) { d == null ? "" : d <= 0 ? "Today" : "${d} day${d == 1 ? '' : 's'}" }
+
 private String lastedCell(Map r, List all) {
     if (r?.type == "restored") return "<span class='bm-muted'>—</span>"
     Integer d = lastedDays(r, all)
@@ -2344,7 +2355,10 @@ void appButtonHandler(String btn) {
         case "bulkSelStale": bulkQuickSelect("stale"); break
         case "bulkSelClear": app.updateSetting("bulkSelectedDevices", [value: [], type: "enum"]); break
         case "bulkApply":    runBulkAction(); break
-        case "histLog":      runHistoryLog(); break
+        case "histLog":      runHistoryAction("replace"); break
+        case "histReset":    state.histPending = settings?.histLogDevice as String; break
+        case "histCancel":   state.remove("histPending"); break
+        case "histConfirm":  runHistoryAction("reset"); break
         case "sendNow":      sendNotificationNow(); break
         case "mainForceScan":    scanAllDevices(); break
         case "summaryForceScan": scanAllDevices(); break
@@ -2836,62 +2850,82 @@ def historyPage() {
     def devList = (autoDevices ?: []).findAll { !ignored.contains(it.id as String) }
                   .sort { a, b -> a.displayName.trim().toLowerCase() <=> b.displayName.trim().toLowerCase() }
     def picked  = settings?.histLogDevice ? devList.find { (it.id as String) == (settings.histLogDevice as String) } : null
+    if (state.histPending && state.histPending != (picked?.id as String)) state.remove("histPending")
     dynamicPage(name: "historyPage", title: "Battery Replacement History", install: false) {
         section {
-            paragraph rawHtml: true, bmPageCss() + "<div class='bm-h'>Log a replacement</div>" +
+            paragraph rawHtml: true, bmPageCss() + "<div class='bm-h'>Log or reset a battery</div>" +
                 "<div class='bm-hint'>Changed a battery and don't see it below? Pick the device to add it.</div>" + bmMsgHtml(msg)
             input "histLogDevice", "enum", title: "", description: "Pick a device",
                   options: devList.collectEntries { d -> [(d.id as String): "${d.displayName} (${currentLevel(d)}%)".toString()] },
                   required: false, submitOnChange: true, width: 6
-            if (picked) {
+            if (picked && state.histPending) {
+                paragraph rawHtml: true, "<div class='bm-msg bm-msg-warn'>Reset drain history for <b>${bmEsc(picked.displayName)}</b>? Health starts learning again. No replacement is logged.</div>"
+                input "histConfirm", "button", title: "Confirm", width: 3, styleClass: "bm-btn bm-btn-primary"
+                input "histCancel",  "button", title: "Cancel",  width: 3, styleClass: "bm-btn"
+            } else if (picked) {
                 input "histLog", "button", title: "<i class='fa-solid fa-battery-full' style='margin-right:6px;'></i>Log replacement",
                       width: 3, styleClass: "bm-btn bm-btn-primary"
-                paragraph rawHtml: true, "<div class='bm-hint'>Logs <b>${bmEsc(picked.displayName)}</b> at ${currentLevel(picked)}% with today's date.</div>"
+                input "histReset", "button", title: "<i class='fa-solid fa-rotate-left' style='margin-right:6px;'></i>Reset drain history",
+                      width: 3, styleClass: "bm-btn"
+                paragraph rawHtml: true, "<div class='bm-hint'><b>Log replacement:</b> new battery in ${bmEsc(picked.displayName)}, logged today at ${currentLevel(picked)}%.<br>" +
+                    "<b>Reset drain history:</b> same battery, start its drain numbers over.</div>"
             }
         }
         section {
-            paragraph rawHtml: true, "<div class='bm-h'>History</div>"
+            paragraph rawHtml: true, "<div class='bm-h'>History</div>" +
+                "<div class='bm-hint'>The battery in use now, and how long the one before it lasted.</div>"
             if (!state.replacements || state.replacements.size() == 0) {
                 paragraph "No battery replacements have been logged yet."
                 return
             }
             def allReps  = state.replacements
-            def rowsHtml = state.replacements.sort { a, b -> replacementTime(b) <=> replacementTime(a) }.take(100).collect { r ->
-                def dev = r.deviceId
-                    ? autoDevices?.find { it.id == r.deviceId }
-                    : autoDevices?.find { it.displayName == r.device }
+            def devFor   = { r -> r.deviceId ? autoDevices?.find { (it.id as String) == (r.deviceId as String) } : autoDevices?.find { it.displayName == r.device } }
+            def byDevice = allReps.sort(false) { a, b -> replacementTime(b) <=> replacementTime(a) }
+                                  .groupBy { r -> (devFor(r)?.id ?: r.deviceId ?: r.device) as String }
+            def rowsHtml = byDevice.values().collect { List reps ->
+                def r    = reps[0]
+                def dev  = devFor(r)
+                def last = reps.drop(1).findResult { lastedDays(it, reps) }
                 def displayName = bmEsc(dev ? dev.displayName : r.device)
                 def nameHtml = !dev ? "<span class='bm-muted'>${displayName} <em>(device removed)</em></span>" :
                     hubLink("/device/edit/${dev.id}", displayName)
                 def info = dev ? getCatalogBatteryInfo(dev) : null
-                def dateDisplay = displayDate(r)
                 "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}</td>" +
-                    "<td>${r.level}%</td><td>${dateDisplay}</td><td>${lastedCell(r, allReps)}</td><td style='text-align:right;'>${historyTypePill(r.type)}</td></tr>"
+                    "<td>${displayDate(r)}</td><td>${r.level}%</td><td>${dev ? daysText(daysInUse(r)) : ""}</td>" +
+                    "<td>${last != null ? "<b>${last > 0 ? daysText(last) : 'Under a day'}</b>" : ""}</td><td style='text-align:right;'>${historyTypePill(r.type)}</td></tr>"
             }.join("")
             paragraph rawHtml: true, "<div style='overflow-x:auto;'><table class='bm-table'>" +
-                "<thead><tr><th>Device</th><th>Level</th><th>Date</th><th>Lasted</th><th style='text-align:right;'>Type</th></tr></thead>" +
+                "<thead><tr><th>Device</th><th>Replaced</th><th>Started at</th><th>In use</th><th>Last battery</th><th style='text-align:right;'>Type</th></tr></thead>" +
                 "<tbody>${rowsHtml}</tbody></table></div>" +
                 hubLinkScript()
         }
         section {
+            href(name: "toFullHistory", page: "deviceActionsPage",
+                 title: "<i class='fa-solid fa-list' style='margin-right:6px;'></i>See every entry for a device", description: "", width: 6)
             href(name: "toDeleteHistory", page: "deleteHistoryPage",
-                 title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "")
+                 title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "", width: 6)
         }
     }
 }
 
-private void runHistoryLog() {
+private void runHistoryAction(String action) {
     def device = settings?.histLogDevice ? autoDevices?.find { (it.id as String) == (settings.histLogDevice as String) } : null
     app.removeSetting("histLogDevice")
+    state.remove("histPending")
     if (!device) return
     def name = bmEsc(device.displayName)
     try {
+        if (action == "reset") {
+            resetDrainHistory(device)
+            state.histMessage = [tone: "ok", text: "Drain history reset for <b>${name}</b>. No replacement logged.".toString()]
+            return
+        }
         def lvl = currentLevel(device)
         logReplacement(device, lvl, true)
         state.histMessage = [tone: "ok", text: "Replacement logged for <b>${name}</b> at ${lvl}%.".toString()]
     } catch (e) {
-        log.warn "Battery Monitor: could not log a replacement for ${device.displayName}: ${e.message}"
-        state.histMessage = [tone: "err", text: "Could not log <b>${name}</b>. Check the logs.".toString()]
+        log.warn "Battery Monitor: history page action failed for ${device.displayName}: ${e.message}"
+        state.histMessage = [tone: "err", text: "That action failed for <b>${name}</b>. Check the logs.".toString()]
     }
 }
 
@@ -3152,7 +3186,7 @@ private List tipsTopics() {
                 [title: "Assign battery types", detail: "Used in notifications, the portal, and history, and they set Li-ion cliff detection defaults."],
                 [title: "Log replacements that aren't auto-detected", detail: "Open Replacement history and pick the device. Handy for integrated batteries or unreliable reporters."],
                 [title: "Ignore spare or stored devices", detail: "Keeps them out of reports without removing them from Hubitat."],
-                [title: "Reset drain history after a bad start", detail: "Useful if a device shows Heavy Drain right after first install."],
+                [title: "Reset drain history after a bad start", detail: "Useful if a device shows Heavy Drain right after first install. It's on the Replacement history page."],
                 [title: "Snooze notifications when traveling", detail: "Scanning continues; only notifications pause."]
             ]],
         [id: "pending", label: "How health is learned", title: "Pending health and samples", group: "Getting started", icon: "pi-hourglass",
