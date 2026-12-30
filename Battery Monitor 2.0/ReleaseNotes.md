@@ -1,3 +1,21 @@
+**Release: Battery Monitor 2.0 v2.8.1**
+Log a battery replacement right from the Replacement history page.
+
+**Problem:**
+- Logging a replacement by hand was buried under Device management, then Device actions, then finding the device in the list.
+- After a big jump in battery level, the app waits for a newer report (or up to 12 hours) before logging a replacement on its own. Logging it by hand during that wait didn't cancel it, so the same battery change could be logged twice.
+
+**The Fix:**
+- **Replacement history** now has **Log a replacement** at the top. Pick the device, tap the button, and it shows up in the list below with today's date and the current battery level.
+- Logging by hand clears the wait for that device, so the automatic entry no longer follows. This applies to the history page, Device actions and Bulk actions.
+- A dead battery (5% or below) logged by hand before the device reports its new level is no longer logged again when that report comes in over the next 3 days.
+- The button in Device actions is still there.
+
+**Action needed:**
+Update through HPM. No Done needed. If you already have a double entry, delete the newer one from the Replacement history page.
+
+---
+
 **Release: Battery Monitor 2.0 v2.8.0**
 Cliff alerts now catch a Li-ion cell that crashes in a run of smaller drops, not just one big one.
 

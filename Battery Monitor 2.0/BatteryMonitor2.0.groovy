@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.0
+ * Version: 2.8.1
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,6 +8,8 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
+ * v2.8.1 -- Log a replacement from the Replacement history page. A manual entry clears any staged
+ *    auto-detection for that device, so one battery change can't be logged twice.
  * v2.8.0 -- Cliff slide detection: alert when a cliff-enabled device falls a set % below its highest reading
  *    in a recent window (default 50% in 12h), so a crash in smaller steps, or one interrupted by a voltage
  *    bounce, is caught. One alert per cliff (re-arms after 12h at 90%+ or after 7 days) instead of hourly repeats.
@@ -50,12 +52,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.0",
+    version: "2.8.1",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.0"
+@Field static final String APP_VERSION = "2.8.1"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -457,7 +459,7 @@ def mainPage() {
                  description: "Levels, health, drain, and what needs attention", width: 4, style: "margin:8px;")
             href(name: "toHistory", page: "historyPage",
                  title: "<i class='fa-solid fa-clock-rotate-left' aria-hidden='true'></i>Replacement history",
-                 description: "Auto and manual replacement log", width: 4, style: "margin:8px;")
+                 description: "See the log or add a replacement", width: 4, style: "margin:8px;")
             href(name: "toDevManage", page: "deviceManagePage",
                  title: "<i class='fa-solid fa-screwdriver-wrench' aria-hidden='true'></i>Device management",
                  description: "Types, replacements, bulk actions, detection", width: 4, style: "margin:8px;")
@@ -1136,7 +1138,9 @@ def detectReplacement(device, newLevel, oldLevel) {
     }
 
     // A jump up from a near-empty battery is unambiguous; samples are cleared at ~0%, so skip the sample/age gates
-    def fromEmpty = (oldLevel as Integer) <= 5
+    // (unless it was just logged by hand: that jump is the same battery reporting in late)
+    boolean handLogged = data?.lastManualLog && now() - (data.lastManualLog as Long) < 3 * DAY_MS
+    def fromEmpty = (oldLevel as Integer) <= 5 && !handLogged
 
     def sampleCount = data?.samples?.size() ?: 0
     if (!fromEmpty && sampleCount < 3) {
@@ -1455,6 +1459,7 @@ def getBatteryLevelDisplay(level, device = null) {
 def logReplacement(device, newLevel, manual = false) {
     if (!device) return
     String devId = device.id as String
+    if (manual) dropPending(device.id)
 
     def data = state.history[device.id]
     if (!data) {
@@ -1491,6 +1496,7 @@ def logReplacement(device, newLevel, manual = false) {
     data.zeroCount             = 0
     state.trend[device.id]     = "Stable"
     data.lastReplacementLogged = t
+    if (manual) data.lastManualLog = t
     setAnchor(data, (newLevel != null ? newLevel : 100) as Integer, true)
 
     state.replacements = state.replacements ?: []
@@ -2338,6 +2344,7 @@ void appButtonHandler(String btn) {
         case "bulkSelStale": bulkQuickSelect("stale"); break
         case "bulkSelClear": app.updateSetting("bulkSelectedDevices", [value: [], type: "enum"]); break
         case "bulkApply":    runBulkAction(); break
+        case "histLog":      runHistoryLog(); break
         case "sendNow":      sendNotificationNow(); break
         case "mainForceScan":    scanAllDevices(); break
         case "summaryForceScan": scanAllDevices(); break
@@ -2823,10 +2830,27 @@ private String daSearchScript() {
 // ===================== HISTORY PAGE ========================
 // ============================================================
 def historyPage() {
-    def hubIp = location?.hub?.localIP ?: ""
+    def hubIp   = location?.hub?.localIP ?: ""
+    def msg     = state.remove("histMessage")
+    def ignored = ignoredIdList()
+    def devList = (autoDevices ?: []).findAll { !ignored.contains(it.id as String) }
+                  .sort { a, b -> a.displayName.trim().toLowerCase() <=> b.displayName.trim().toLowerCase() }
+    def picked  = settings?.histLogDevice ? devList.find { (it.id as String) == (settings.histLogDevice as String) } : null
     dynamicPage(name: "historyPage", title: "Battery Replacement History", install: false) {
         section {
-            paragraph rawHtml: true, bmPageCss()
+            paragraph rawHtml: true, bmPageCss() + "<div class='bm-h'>Log a replacement</div>" +
+                "<div class='bm-hint'>Changed a battery the app didn't catch? Pick the device and log it.</div>" + bmMsgHtml(msg)
+            input "histLogDevice", "enum", title: "", description: "Pick a device",
+                  options: devList.collectEntries { d -> [(d.id as String): "${d.displayName} (${currentLevel(d)}%)".toString()] },
+                  required: false, submitOnChange: true, width: 6
+            if (picked) {
+                input "histLog", "button", title: "<i class='fa-solid fa-battery-full' style='margin-right:6px;'></i>Log replacement",
+                      width: 3, styleClass: "bm-btn bm-btn-primary"
+                paragraph rawHtml: true, "<div class='bm-hint'>Logs <b>${bmEsc(picked.displayName)}</b> at ${currentLevel(picked)}% with today's date.</div>"
+            }
+        }
+        section {
+            paragraph rawHtml: true, "<div class='bm-h'>History</div>"
             if (!state.replacements || state.replacements.size() == 0) {
                 paragraph "No battery replacements have been logged yet."
                 return
@@ -2853,6 +2877,21 @@ def historyPage() {
             href(name: "toDeleteHistory", page: "deleteHistoryPage",
                  title: "<i class='fa-regular fa-trash-can' style='margin-right:6px;'></i>Delete a history entry", description: "")
         }
+    }
+}
+
+private void runHistoryLog() {
+    def device = settings?.histLogDevice ? autoDevices?.find { (it.id as String) == (settings.histLogDevice as String) } : null
+    app.removeSetting("histLogDevice")
+    if (!device) return
+    def name = bmEsc(device.displayName)
+    try {
+        def lvl = currentLevel(device)
+        logReplacement(device, lvl, true)
+        state.histMessage = [tone: "ok", text: "Replacement logged for <b>${name}</b> at ${lvl}%.".toString()]
+    } catch (e) {
+        log.warn "Battery Monitor: could not log a replacement for ${device.displayName}: ${e.message}"
+        state.histMessage = [tone: "err", text: "Could not log <b>${name}</b>. Check the logs.".toString()]
     }
 }
 
@@ -3111,7 +3150,7 @@ private List tipsTopics() {
             checklist: [
                 [title: "Give new batteries a week", detail: "Health ratings need time to learn before they can be trusted."],
                 [title: "Assign battery types", detail: "Used in notifications, the portal, and history, and they set Li-ion cliff detection defaults."],
-                [title: "Log replacements that aren't auto-detected", detail: "Use Device Actions for integrated batteries or unreliable reporters."],
+                [title: "Log replacements that aren't auto-detected", detail: "Open Replacement history and pick the device. Handy for integrated batteries or unreliable reporters."],
                 [title: "Ignore spare or stored devices", detail: "Keeps them out of reports without removing them from Hubitat."],
                 [title: "Reset drain history after a bad start", detail: "Useful if a device shows Heavy Drain right after first install."],
                 [title: "Snooze notifications when traveling", detail: "Scanning continues; only notifications pause."]
