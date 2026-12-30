@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.6
+ * Version: 2.8.7
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,8 +8,8 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
- * v2.8.6 -- A detected battery change shows in the history right away (on top, tagged) instead of after it is
- *    logged. A device's first change shows "At least N days", counted from when the app started watching it.
+ * v2.8.7 -- A detected battery change shows in the history right away (on top, tagged) instead of after it is
+ *    logged. A device's first change counts the last battery from when the app started watching it.
  * v2.8.5 -- Plain wording, display only (health() and trend values are unchanged): drain reads Normal, High or
  *    Learning, levels are a colored %. Tag for a new battery that is detected but not logged yet. Past
  *    batteries open in the history list. Auto-detection moved to Settings. Replacement history shows one row per device: current level, the battery in use and how long the last one
@@ -58,12 +58,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.6",
+    version: "2.8.7",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.6"
+@Field static final String APP_VERSION = "2.8.7"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -2340,7 +2340,7 @@ private Long watchedSince(Map r) {
 /**
  * How long the last battery lasted; opens to list earlier ones. reps = one device's entries, newest first.
  * staged = time of a detected change not logged yet (0 if none). The oldest battery has no logged start,
- * so it shows "at least" the days since the app started watching it.
+ * so it counts from when the app started watching it.
  */
 private String pastBatteriesHtml(List reps, Long staged = 0L, device = null) {
     def txt  = { n -> n > 0 ? daysText(n as Integer) : "Under a day" }
@@ -2354,7 +2354,7 @@ private String pastBatteriesHtml(List reps, Long staged = 0L, device = null) {
     long end   = logged ? replacementTime(logged[-1]) : (staged ?: 0L)
     if (since && end) {
         Integer n = daysBetween(since, end)
-        if (n > 0) past << [short: "At least ${daysText(n)}", text: "Before ${displayDate([time: end])}, lasted at least ${daysText(n)}"]
+        if (n > 0) past << [short: daysText(n), text: "Before ${displayDate([time: end])}, lasted ${daysText(n)}"]
     }
     if (!past) return ""
     if (past.size() == 1) return "<b>${past[0].short}</b>"
@@ -2955,7 +2955,7 @@ def historyPage() {
                 def info = dev ? getCatalogBatteryInfo(dev) : null
                 "<tr${dev ? '' : " style='opacity:0.6;'"}><td>${nameHtml}${info ? bmPill(bmEsc(info), 'gray') : ''}${item.staged ? confirmTag() : ''}</td>" +
                     "<td>${dev ? "${currentLevel(dev)}%" : ""}</td><td>${displayDate(r)}</td><td>${dev ? daysText(daysInUse(r)) : ""}</td>" +
-                    "<td>${pastBatteriesHtml(item.reps, item.staged as Long, dev)}</td><td style='text-align:right;'>${item.staged ? "" : historyTypePill(r.type)}</td></tr>"
+                    "<td>${pastBatteriesHtml(item.reps, item.staged as Long, dev)}</td><td style='text-align:right;'>${historyTypePill(item.staged ? "auto" : r.type)}</td></tr>"
             }.join("")
             paragraph rawHtml: true, "<div style='overflow-x:auto;'><table class='bm-table'>" +
                 "<thead><tr><th>Device</th><th>Level now</th><th>Replaced</th><th>In use</th><th>Last battery</th><th style='text-align:right;'>Type</th></tr></thead>" +
@@ -3300,8 +3300,7 @@ private List tipsTopics() {
         [id: "manage", label: "Logging and managing", title: "Logging and managing batteries", group: "Replacements", icon: "pi-cog",
             body: "<p><b>Replacement history</b> is the place to log a new battery or reset drain history. It shows one line per device. " +
                 "Tap the days under <b>Last battery</b> to see older ones.</p>" +
-                "<p><b>At least</b> means that battery was already in the device when the app started watching it, so its real start date isn't known. " +
-                "From the next change on, the days are exact.</p>" +
+                "<p>The first time you change a device's battery, the days count from when the app started watching that device, so the old battery may have been in longer.</p>" +
                 "<p><b>Log replacement</b> is for a new battery. <b>Reset drain history</b> is for the same battery, when you want its drain numbers to start over.</p>" +
                 "<p><b>Device management</b> has battery types, ignored devices, and bulk actions.</p>" +
                 "<p><b>Bulk Actions</b> apply to several devices at once, with a 60-second cooldown to prevent accidental repeats.</p>" +

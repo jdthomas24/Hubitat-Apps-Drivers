@@ -1,6 +1,6 @@
 # Battery Monitor 2.0 for Hubitat
 
-> **Status: v2.8.6.** Tracks battery levels, drain and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
+> **Status: v2.8.7.** Tracks battery levels, drain and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
 
 ## What it does
 
@@ -58,7 +58,7 @@ The page shows one line per device: its level now, when the battery went in, how
 
 **New battery detected, will log automatically** means the app sees the new battery and is making sure it's real. It shows at the top of the list right away, and you don't need to do anything.
 
-**At least** in front of the days means that battery was already in the device when the app started watching it. From the next change on, the days are exact.
+The first time you change a device's battery, the days count from when the app started watching that device, so the old battery may have been in longer.
 
 You can also reset a device's drain history from this page. If a replacement was logged by mistake, delete that device's newest history entry: the previous battery's data comes back with it.
 
