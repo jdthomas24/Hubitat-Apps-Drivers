@@ -15,7 +15,6 @@ On an X1S, powering off from the remote now turns the activity off in Hubitat to
 **Action needed:**
 Update through HPM. No Done needed. X1S owners: if you don't have an `off` command yet, see Tips, X1S setup step 3.
 
-Thanks @USERNAME for finding this, working out the fix and testing it on a real X1S.
 
 ---
 
