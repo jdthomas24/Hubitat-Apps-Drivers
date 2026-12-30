@@ -1741,8 +1741,8 @@ private List buildSummaryRows() {
             def trend   = state.trend?.get(device.id) ?: "Stable"
             def hR      = healthRank[r.h] ?: 2
             def tR      = trendRank[trend] ?: 1
-            r.faster    = !r.dead && r.h != "Pending" && tR > hR
             r.confirming = isConfirming(device)
+            r.faster    = !r.dead && !r.confirming && r.h != "Pending" && tR > hR   // the old battery's trend
             if (!r.dead && r.h == "Pending") r.pendingNote = getHealthDisplay(device)
             r.seedNote  = !r.dead && r.h != "Pending" && seededRecently(device)
         } catch (e) {
