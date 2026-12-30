@@ -24,7 +24,7 @@
       {mac}/up {"device_id":n,"key_id":n}. key_id = button number. The device is learned
       from the first press (or set in Edit Hub), then its key list names the buttons.
       numberOfButtons follows the highest key_id. X1S keeps a fixed 20.
-     -255 = hub-wide off, every activity goes off.
+     -255 (X2) or a body of off (X1S, 1.1.10) = hub-wide off, every activity goes off.
      -The original X1 isn't supported.
      -Driver preferences can't show/hide by model and render in declaration order,
       so the X2 pill sits on the MAC field's description. Titles can't take HTML.
@@ -45,7 +45,7 @@ import groovy.transform.Field
 // Activity on/off by DNI, per hub device. Memory only; after a reboot the Activities' own switch values are used.
 @Field static final java.util.concurrent.ConcurrentHashMap ACT_ON = new java.util.concurrent.ConcurrentHashMap()
 
-def version() { return "1.1.9" }
+def version() { return "1.1.10" }
 
 metadata {
     definition (name: "Sofabaton Remote", namespace: "jdthomas24", author: "Jason Thomas (fork of Derek Osborn/dJOS1475, building on Mike Maxwell/mike.maxwell, Gassgs, SViel)", importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/SofaBaton%20Integration/RemoteDriver.groovy") {
@@ -191,6 +191,10 @@ void parse(String description) {
         sendEvent(name:"switch", value:"on")
         return
     } else if (data.equalsIgnoreCase("off")) {
+        if (hubModel != "X2") {   // X2 activity state comes from MQTT
+            if (logNormal()) slog("info", "'off' received, turning off all activities")
+            activityChildren().findAll { isActOn(it) || it.currentValue("switch") == "on" }.each { it.syncOff() }
+        }
         sendEvent(name:"switch", value:"off")
         return
     }

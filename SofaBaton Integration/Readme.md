@@ -44,6 +44,7 @@ The full step-by-step guide is on the app's **Tips & Troubleshooting** page, wit
 1. Optional: in the Sofabaton app, turn on **API** for an activity and copy its webhook URL, so Hubitat can start and stop it.
 2. In the app: **Add a Hub** (model X1S, the hub's IP), then **Add an Activity** for each one and note its Body Value.
 3. In the Sofabaton app: add a virtual IP control device that sends a **PUT** to `http://[your Hubitat IP]:39501/` with the activity's Body Value, and add it to the activity's start sequence.
+4. Add one more command with the body `off` to each activity's shutdown sequence, so Hubitat shows everything off when the remote powers down. Switching straight between activities shows off for a moment before the new one turns on.
 
 Tap **Done** on the app's main page when you're finished.
 

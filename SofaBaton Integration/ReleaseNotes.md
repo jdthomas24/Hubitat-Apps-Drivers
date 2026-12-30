@@ -1,3 +1,24 @@
+**Release: Sofabaton Integration v1.1.10**
+On an X1S, powering off from the remote now turns the activity off in Hubitat too.
+
+**Problem:**
+- When an X1S sent `off` to Hubitat over local HTTP, the hub device's switch turned off but the running activity stayed on.
+
+**The Fix:**
+- A body of `off` now turns off every activity on that X1S, then the hub switch. It's all local, no cloud webhook needed.
+- Tips, X1S setup step 3 now covers adding the `off` command to each activity's shutdown sequence. The setup guide was missing it.
+- X2 is unchanged, it already did this over MQTT. The Bridge and Activity drivers have no other changes and are bumped to 1.1.10 to keep every file on the same version.
+
+**Good to know:**
+- Switching straight from one activity to another on an X1S shows off for a moment, then the new activity turns on. If a rule reacts to off, have it wait until off has stayed for a few seconds.
+
+**Action needed:**
+Update through HPM. No Done needed. X1S owners: if you don't have an `off` command yet, see Tips, X1S setup step 3.
+
+Thanks @USERNAME for finding this, working out the fix and testing it on a real X1S.
+
+---
+
 **Release: Sofabaton Integration v1.1.9**
 Adding a second X2 now works, and the app tells you when a hub's MAC is wrong.
 

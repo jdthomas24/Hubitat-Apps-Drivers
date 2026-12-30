@@ -31,7 +31,7 @@
 
 import groovy.transform.Field
 
-def version() { return "1.1.9" }
+def version() { return "1.1.10" }
 
 @Field static final Integer CONFIRM_TIMEOUT = 20
 

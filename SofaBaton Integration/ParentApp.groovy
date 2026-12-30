@@ -49,7 +49,7 @@
 import groovy.transform.Field
 
 @Field static final String APP_NAME = "Sofabaton Integration"
-@Field static final String APP_VERSION = "1.1.9"
+@Field static final String APP_VERSION = "1.1.10"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com"   // TODO: release thread
 @Field static final String COFFEE_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "start"
@@ -1081,6 +1081,10 @@ private List tipsTopics() {
             body: "<p>${SOFABATON_PILL}<br><b>Devices &rarr; Add Device &rarr; Wi-Fi &rarr; Create a virtual device for IP control</b>. " +
                 "URL <code>http://${location.hub.localIP}:39501/</code>, method <b>PUT</b>, body = the activity's Body Value.</p>" +
                 "<p>${SOFABATON_PILL}<br>Add that command to the activity's start sequence, so the hub tells Hubitat whenever the activity starts. Repeat for each activity.</p>" +
+                "<p>${SOFABATON_PILL}<br><b>Power Off:</b> add one more command the same way with the body <code>off</code>, and put it in each activity's shutdown sequence. " +
+                "Hubitat then turns the activity and the hub device off. Without it, Hubitat keeps showing the last activity as on.</p>" +
+                "<p>Switching straight from one activity to another shows off for a moment, then the new activity turns on. " +
+                "If a rule reacts to off, have it wait until off has stayed for a few seconds.</p>" +
                 exampleBoxHtml("<b>Example, an Apple TV activity:</b><br>" +
                     "&bull; Activity name in Hubitat: <code>Watch Apple TV</code><br>" +
                     "&bull; Body Value (shown on its pill on the main page): <code>watchappletv</code><br>" +
