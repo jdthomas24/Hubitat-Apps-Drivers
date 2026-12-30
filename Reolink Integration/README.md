@@ -13,6 +13,7 @@ This integration is also becoming Hubitat's built-in Reolink integration. This r
 
 - **Real-time detections.** Motion, person, vehicle, pet, package and doorbell press arrive within a second over a live event connection. If that connection drops, the app falls back to polling and switches back on its own.
 - **Last motion.** `lastMotionTime` and `lastMotionType` for rules and dashboards.
+- **Online or offline.** `healthStatus` on every camera and doorbell, for rules and dashboards. A sleeping battery device still counts as online.
 - **Doorbell press** as a standard button (pushed 1), so Rule Machine treats it like any doorbell.
 - **Snapshots and live video.** Cached snapshots for dashboard tiles, plus RTSP live streaming through Hubitat's video stream service on supported hubs.
 - **Camera controls.** PTZ moves, presets and calibration; spotlight on/off, auto on/off, mode (night smart, on at night, schedule), brightness and motion brightness; night vision; siren; PIR on/off for battery devices.
@@ -92,6 +93,16 @@ Other PoE and WiFi cameras outside the battery line are expected to work standal
 - **Recording control is NVR/Hub only**, and the master record switch applies to every channel at once (a Reolink API limitation). Use presets to control individual channels.
 - **Spotlight auto in Hubitat** updates right away when changed from Hubitat. A change made in the Reolink app shows after a Refresh (read at most every 10 minutes) or Check > abilities.
 - **Spotlight mode, schedule, brightness and motion brightness** use the normal API only, so battery cameras that refuse light changes over it (behind a Home Hub Mini) can't change them from Hubitat.
+
+## Online or offline
+
+**healthStatus** on each camera and doorbell is `online` or `offline`. A battery device that's asleep still counts as online.
+
+- **Behind a Home Hub or NVR:** the app asks the hub which cameras are online, one request every 5 minutes for all of them. A camera shows offline after two checks a minute apart, usually within about 7 minutes. While one is offline the app checks every minute, so it shows online soon after it's back. If the Hub or NVR itself is down, all its cameras show offline.
+- **Standalone:** follows the camera's own connection, usually within about 5 minutes, with no extra requests.
+- **In a rule:** use a Custom Attribute trigger, `healthStatus` = `offline`. A camera restarting can show offline for a moment, so for alerts, have the rule wait until it has stayed offline for a few minutes.
+
+The app's main page and the source's channel list also show which cameras are offline.
 
 ## Dashboard snapshots
 

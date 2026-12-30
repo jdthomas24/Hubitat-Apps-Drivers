@@ -1,10 +1,11 @@
 /**
  * Reolink Doorbell (Component Driver)
- * Version: 1.6.25
+ * Version: 1.6.26
  *
  * Same delegation as Reolink Camera, plus a visitor (button press) event: "pushed 1" for a ring,
  * separate from person/motion detection.
  *
+ * v1.6.26 -- healthStatus attribute (online/offline, set by the app). sleepStatus follows the Hub/NVR's sleep flag.
  * v1.6.25 -- Version sync (spotlight motion brightness is in the app and Camera driver).
  * v1.6.24 -- Version sync; spotlight brightness and mode are in the app and Camera driver.
  * v1.6.23 -- Version sync (dark mode button fix is in the app).
@@ -64,6 +65,7 @@ metadata {
         // v1.6.5: one-line power summary, replaces batteryMode (sorts right after Battery).
         attribute "batteryWired", "string"
         attribute "chargingStatus", "enum", ["unknown", "not_charging", "charging", "plugged_in"]
+        attribute "healthStatus", "enum", ["online", "offline"]
         attribute "sleepStatus", "enum", ["awake", "asleep", "unknown"]
         // Whether the most recent state update came from an event push or a poll.
         attribute "lastUpdateSource", "enum", ["event", "poll"]
@@ -444,6 +446,15 @@ def markAsleep() {
     sendIfChanged("sleepStatus", "asleep")
     return true
 }
+/** Called by the app (v1.6.26). Asleep still counts as online. */
+def receiveHealthStatus(String value) {
+    if (device.currentValue("healthStatus") == value) return
+    sendEvent(name: "healthStatus", value: value, descriptionText: "${device.displayName} is ${value}")
+}
+
+/** Called by the app: the Hub/NVR's own sleep flag for a battery device (v1.6.26). */
+def receiveSleepStatus(String value) { sendIfChanged("sleepStatus", value) }
+
 def receiveSnapshotUrl(url) {
     sendEvent(name: "snapshotUrl", value: url)
 }

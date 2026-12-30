@@ -1,6 +1,6 @@
 /**
  * Reolink Standalone Devices (Internal Group Driver)
- * Version: 1.6.25
+ * Version: 1.6.26
  *
  * Not user-facing. One shared instance, managed by the app. A nesting anchor only: each standalone
  * camera/doorbell still has its own Device Bridge (rawSocket is one connection per driver), and
@@ -8,6 +8,7 @@
  * parent?.componentX() call a bridge makes must have a passthrough here to the app; a missing one
  * throws MissingMethodException inside the bridge and never reaches the app's logs.
  *
+ * v1.6.26 -- componentEventSleepUpdate() also carries loginState.
  * v1.6.25 -- Version sync; spotlight motion brightness passthrough.
  * v1.6.24 -- Version sync; spotlight brightness and mode passthroughs.
  * v1.6.23 -- Version sync (dark mode button fix is in the app).
@@ -123,7 +124,7 @@ def componentEventChannelUpdate(child, sourceId, channelId, String status, Strin
 // note's v1.5.1 entry above for the full breakdown of each one.
 // ============================================================================
 def componentEventConnectionStatus(child, sourceId, String status) { parent?.componentEventConnectionStatus(child, sourceId, status) }
-def componentEventSleepUpdate(child, sourceId, channelId, String sleepState) { parent?.componentEventSleepUpdate(child, sourceId, channelId, sleepState) }
+def componentEventSleepUpdate(child, sourceId, channelId, String sleepState, String loginState = null) { parent?.componentEventSleepUpdate(child, sourceId, channelId, sleepState, loginState) }
 def componentLoadPreset(child, sourceId, String presetName) { parent?.componentLoadPreset(child, sourceId, presetName) }
 def componentSetRecordingEnabled(child, sourceId, Boolean enabled) { parent?.componentSetRecordingEnabled(child, sourceId, enabled) }
 def componentBridgeButtonPushed(child, sourceId, Integer btn) { parent?.componentBridgeButtonPushed(child, sourceId, btn) }

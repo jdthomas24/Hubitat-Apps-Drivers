@@ -1,11 +1,13 @@
 /**
  * Reolink Device Bridge (Internal Parent Driver)
- * Version: 1.6.25
+ * Version: 1.6.26
  *
  * Not user-facing. One per source, managed by the app. Holds the Baichuan TCP event subscription
  * (cmd_id 31) and is the parent of that source's Camera/Doorbell devices (Hubitat only nests
  * device-owned children). componentX() calls from children pass straight up to the app.
  *
+ * v1.6.26 -- cmd_id 145 read like reolink_aio: state "connect" = online, loginState "standby" = asleep (only state
+ *    was read, as sleep). Both go to the app, which confirms a camera is offline before reporting it.
  * v1.6.25 -- Version sync; spotlight motion brightness passthrough.
  * v1.6.24 -- Version sync; spotlight brightness and mode passthroughs.
  * v1.6.23 -- Version sync (dark mode button fix is in the app).
@@ -47,7 +49,7 @@
  *    passes NUMBER args as BigDecimal; a named untyped param becomes an argument slot.
  * v1.3.8 -- Header resync scans forward to the next real header (cap 20/read), resync noise at
  *    debug. Logging goes through the app's Log level.
- * UNCONFIRMED: translateToLegacyShape() mapping in the app. Sleep pushes (145) logged, not used.
+ * UNCONFIRMED: translateToLegacyShape() mapping in the app. Channel state pushes (145): not every hub sends them.
  */
 import groovy.transform.Field
 import java.security.MessageDigest
@@ -826,11 +828,13 @@ private void handlePushedEvent(int cmdId, String bodyText) {
         if (!elements) return
         def last = rt().last145 ?: [:]
         elements.each { chId, elem ->
-            def sleepState = elem?.state?.text()
+            String sleepState = elem?.state?.text()
+            String loginState = elem?.loginState?.text()
             def key = chId.toString()
-            if (last[key] != sleepState) {
-                last[key] = sleepState
-                parent?.componentEventSleepUpdate(this, state.sourceId, chId, sleepState)
+            String both = "${sleepState}|${loginState}"
+            if (last[key] != both) {
+                last[key] = both
+                parent?.componentEventSleepUpdate(this, state.sourceId, chId, sleepState, loginState)
             }
         }
         rt().last145 = last

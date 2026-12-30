@@ -1,3 +1,26 @@
+**Release: Reolink Integration v1.6.26**
+Cameras and doorbells now show whether they're online or offline.
+
+**Problem:**
+- There was no way to tell from Hubitat that a camera had lost power or dropped off the network, so rules couldn't alert on it. Behind a Home Hub or NVR, a dead camera could keep showing as awake.
+- Discovery left an offline camera off the list without saying why.
+
+**The Fix:**
+- New **healthStatus** attribute (**online** / **offline**) on every camera and doorbell, for rules, dashboards and other apps.
+- A battery camera that's asleep still counts as online.
+- Behind a Home Hub or NVR, one small request every 5 minutes covers all its cameras. Offline is confirmed with a second check a minute later, so a quick Wi-Fi drop doesn't set off an alert. Standalone cameras use the connection they already have.
+- The app's main page shows how many cameras are offline, and discovery keeps them on the list, labeled **Offline**.
+- **sleepStatus** on battery cameras behind a Home Hub or NVR now follows the hub's own sleep report. While a camera is asleep, its dashboard snapshot keeps the last image instead of waking it.
+- New **Online or offline** tip (Tips & Troubleshooting, Devices & connections) and README section.
+
+**Action needed:**
+- HPM users: update through HPM now
+- Built-in users: no action needed, fixes come with a future Hubitat platform update (possibly sooner on beta firmware)
+
+Thanks @USERNAME for asking for this.
+
+---
+
 **Release: Reolink Integration v1.6.25**
 Set Spotlight can now change the brightness the light uses when motion turns it on.
 

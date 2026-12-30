@@ -1,6 +1,6 @@
 /**
  * Reolink Integration (Parent App)
- * Version: 1.6.25
+ * Version: 1.6.26
  *
  * A "source" is anything answering the Reolink HTTP/JSON API (standalone camera, NVR or Home Hub),
  * each with its own IP and login; NVR/Hub channels are 0..N-1, a standalone camera is channel 0.
@@ -11,6 +11,11 @@
  * device (wired 2-5s, battery loose). Device quirks live in the README and Tips page. TODO markers
  * flag API names still to verify against firmware. Full history is in GitHub commit history.
  *
+ * v1.6.26 -- healthStatus on cameras and doorbells. Hub/NVR: one GetChannelstatus per source every 5 min covers all
+ *    channels (every minute while one is offline); offline needs two checks a minute apart. Standalone: the event
+ *    connection, or the fallback polls, no extra requests. Asleep = online (confirmed on a Home Hub Pro: an unplugged
+ *    camera reads online 0, a sleeping one online 1). Channel push (145) only brings the next check forward. Battery
+ *    sleepStatus follows the hub's sleep flag while events are connected. Discovery keeps offline channels, labeled.
  * v1.6.25 -- Spotlight motion brightness (WhiteLed NewLightAlarm lightAlarmBright, the Light Alert level),
  *    set and reported back (contributed by PJ). HTTP only, like brightness.
  * v1.6.24 -- Spotlight mode (night smart, on at night, schedule with from/to), brightness, and the
@@ -118,7 +123,7 @@ definition(
     oauth: true // required for createAccessToken()/local endpoint access used by the snapshot relay
 )
 
-@Field static final String APP_VERSION = "1.6.19"
+@Field static final String APP_VERSION = "1.6.26"
 
 // v1.6.5: power mode migration key; changing it re-runs migrateBatteryModes().
 @Field static final String POWER_MIGRATION_KEY = "batteryWired"
@@ -170,6 +175,13 @@ definition(
 @Field static final int BRIDGE_START_GAP_SEC = 2
 @Field static final long BRIDGE_START_GRACE_MS = 30000L
 @Field static final List<Integer> LOAD_BACKOFF_MINUTES = [3, 5, 10, 15]
+
+// v1.6.26: health checks, in memory (source -> next due; device -> first missed check).
+@Field static final long HEALTH_CHECK_MS = 300000L
+@Field static final long HEALTH_FAST_MS = 60000L
+@Field static final long HEALTH_CONFIRM_MS = 45000L
+@Field static final java.util.concurrent.ConcurrentHashMap HEALTH_NEXT = new java.util.concurrent.ConcurrentHashMap()
+@Field static final java.util.concurrent.ConcurrentHashMap HEALTH_MISS = new java.util.concurrent.ConcurrentHashMap()
 
 // v1.6.4: minimum gap between app-driven retries of a source that isn't connected.
 @Field static final long EVENT_RETRY_INTERVAL_MS = 3600000L
@@ -552,7 +564,9 @@ private String sourceSummaryLine(src, int deviceCount) {
         colorClass = "text-color-secondary"
     }
 
-    return "${sourceType} &middot; ${countText(deviceCount, 'device')} &nbsp;&nbsp;" +
+    int offline = unreachable ? 0 : offlineCount(src.id)
+    String offlineText = offline ? " &middot; <span class='hub-text-danger font-semibold'>${offline} offline</span>" : ""
+    return "${sourceType} &middot; ${countText(deviceCount, 'device')}${offlineText} &nbsp;&nbsp;" +
         "<span class='${colorClass} font-semibold'>&#9679;&nbsp; ${status}</span>"
 }
 
@@ -832,12 +846,26 @@ private List tipsTopics() {
                 "connection to the hub. Past roughly 10, an NVR or Home Hub is the better setup: one " +
                 "connection and one login cover every channel.") + "</p>"
             ].join("")],
+        [id: "health", label: "Online or offline", title: "Health status", group: "Devices & connections", icon: "pi-heart",
+            body: [
+                "<p>" + ("<b>healthStatus</b> on each camera and doorbell is <b>online</b> or <b>offline</b>. A battery device " +
+                "that's <b>asleep still counts as online</b>.") + "</p>",
+                "<p>" + ("<b>Behind a Home Hub or NVR:</b> the app asks the hub which cameras are online, one request every " +
+                "5 minutes for all of them. A camera shows offline after two checks a minute apart, usually within about 7 minutes. " +
+                "While one is offline the app checks every minute, so it shows online soon after it's back. If the Hub or NVR " +
+                "itself is down, all its cameras show offline.") + "</p>",
+                "<p>" + ("<b>Standalone:</b> follows the camera's own connection, usually within about 5 minutes, with no extra requests.") + "</p>",
+                "<p>" + ("<b>In a rule:</b> use a Custom Attribute trigger on the camera, <b>healthStatus</b> = <b>offline</b>. A camera " +
+                "restarting can show offline for a moment. For alerts, have the rule wait until it has stayed offline for a few minutes.") + "</p>"
+            ].join("")],
         [id: "sleep", label: "Sleep status", title: "Awake and asleep", group: "Devices & connections", icon: "pi-moon",
             body: [
                 "<p>" + ("<b>Awake</b> -- the last poll got a response. <b>Asleep</b> -- it didn't. For a " +
                 "battery device, asleep is normal, not an error. &#9888; For a <b>wired/PoE device</b>, asleep is " +
                 "NOT normal -- it points to a real connectivity or load issue. Motion/person/vehicle/etc. " +
-                "keep their last-known value rather than resetting to inactive when this happens.") + "</p>"
+                "keep their last-known value rather than resetting to inactive when this happens.") + "</p>",
+                "<p>" + ("Behind a Home Hub or NVR with live events connected, a battery device follows the hub's own sleep " +
+                "report instead, checked every 5 minutes. To know if a camera can be reached at all, use <b>healthStatus</b>.") + "</p>"
             ].join("")],
         [id: "firmware", label: "Older firmware", title: "False asleep reports on older firmware", group: "Devices & connections", icon: "pi-exclamation-triangle",
             body: [
@@ -1271,7 +1299,8 @@ def discoverPage(params) {
         } else {
             section(sectionClass: "app-ui-links reolink-discovery-summary") {
                 paragraph rawHtml: true, discoveryOverviewHtml(channelCount,
-                    childrenForSource(sourceId as Integer).size(), !!state.lastDiscoveryError)
+                    childrenForSource(sourceId as Integer).size(), !!state.lastDiscoveryError,
+                    lastDiscovery.count { channelOffline(sourceId, it, !!params?.run) } as int)
             }
             section(sectionClass: "app-ui-links reolink-discovery-channels") {
                 paragraph rawHtml: true, "<div class='reolink-discovery-heading font-semibold'>Channels</div>" +
@@ -1310,6 +1339,7 @@ def discoverPage(params) {
                         def dni = childDni(sourceId, ch.channel)
                         def bridgeForList = getSourceBridge(sourceId)
                         def exists = bridgeForList?.getChildDevice(dni) != null
+                        if (ch.offline && !exists) return   // removed since the last discovery
                         // v1.5.2 FIX: this self-healing check is meant for
                         // ONE specific case -- a device that used to exist
                         // and was deleted OUTSIDE this app (see the Tips
@@ -1349,6 +1379,8 @@ def discoverPage(params) {
                         def doorbellTag = ch.deviceType == "doorbell" ? " (Doorbell)" : ""
                         def statusTag = exists ? "<span class='p-tag p-tag-success text-sm ml-3 px-2 py-1 border-round-xl'>Added</span>" :
                             "<span class='p-tag p-tag-info text-sm ml-3 px-2 py-1 border-round-xl'>New</span>"
+                        if (channelOffline(sourceId, ch, !!params?.run)) statusTag +=
+                            "<span class='p-tag p-tag-danger text-sm ml-2 px-2 py-1 border-round-xl'>Offline</span>"
                         input settingKey, "bool",
                             title: "Ch ${ch.channel}: ${discoveryEscapeHtml(ch.name)}${doorbellTag}${statusTag}",
                             defaultValue: exists, submitOnChange: true, width: 12,
@@ -1831,7 +1863,7 @@ def removeSourcePage(params) {
 }
 
 /** Display-only markup; native Hubitat inputs and href actions remain in their sections. */
-private String discoveryOverviewHtml(int channelCount, int deviceCount, boolean discoveryFailed) {
+private String discoveryOverviewHtml(int channelCount, int deviceCount, boolean discoveryFailed, int offlineCount = 0) {
     String tone = discoveryFailed ? "p-message p-message-warn reolink-message" : "p-message p-message-success reolink-message"
     String icon = discoveryFailed ? "fa-solid fa-exclamation-triangle hub-text-warning" : "pi pi-check-circle hub-text-success"
     String title = discoveryFailed ? "Discovery needs attention" : channelCount ? "Discovery complete" : "No channels found"
@@ -1910,7 +1942,7 @@ private String discoveryOverviewHtml(int channelCount, int deviceCount, boolean 
 <div class='flex align-items-center gap-3 ${tone} border-1 border-round p-3'>
   <div class='flex-shrink-0'><i class='${icon} text-2xl' aria-hidden='true'></i></div>
   <div class='min-w-0'><div class='reolink-status-heading font-semibold'>${title}</div>
-    <div class='text-color-secondary mt-1' style='font-size:14px;'>${countText(channelCount, 'channel')} found &middot; ${countText(deviceCount, 'device')} added</div>
+    <div class='text-color-secondary mt-1' style='font-size:14px;'>${countText(channelCount, 'channel')} found &middot; ${countText(deviceCount, 'device')} added${offlineCount ? " &middot; <span class='hub-text-danger font-semibold'>${offlineCount} offline</span>" : ''}</div>
     ${discoveryFailed ? "<div class='mt-2' style='font-size:14px;'><b>Check Reolink Server Settings:</b> HTTPS must be enabled, and the app's configured HTTPS port must match. HTTP, RTMP, RTSP, and ONVIF are not required by this integration.<br>Real-time events also use TCP port 9000; allow Hubitat to reach it on your local network. If unavailable, the app falls back to polling.</div>" : ""}
   </div>
 </div>
@@ -2949,6 +2981,15 @@ def discoverChannels(sourceId) {
                     supportedFeatures: computeSupportedFeatures(abilityChnList?.getAt(ch.channel as Integer))]
             }
         }
+        // v1.6.26: a camera that has a device but is offline stays on the list.
+        childrenForSource(sourceId).each { child ->
+            Integer chn = child.getDataValue("channel") as Integer
+            if (chn == null || channels.any { (it.channel as Integer) == chn }) return
+            channels << [channel: chn, name: child.displayName, deviceType: child.name == "Reolink Doorbell" ? "doorbell" : "camera",
+                isBattery: null, supportedFeatures: null, offline: true]
+            healthDueNow(sourceId)
+        }
+        channels.sort { it.channel as Integer }
     }
     return channels
 }
@@ -3338,7 +3379,6 @@ private void maybeCheckBatteryOnWake(child) {
     logFull "Reolink Integration: ${child.displayName} (${dni}) checked battery/charging status opportunistically on a real event wake"
 }
 
-/** Called by the bridge for sleep-status pushes (cmd_id=145). Logged only for now -- not yet wired to markAsleep()/awake. */
 /** v1.6.11: floodlight status push (cmd_id 291): the light's real on/off state, including when the camera turns it off itself. */
 def componentEventSpotlightUpdate(child, sourceId, channelId, Integer status) {
     def c = getSourceBridge(sourceId as Integer)?.getChildDevice(childDni(sourceId, channelId as Integer))
@@ -3347,8 +3387,112 @@ def componentEventSpotlightUpdate(child, sourceId, channelId, Integer status) {
     c.receiveSpotlight(status > 0 ? "on" : "off")
 }
 
-def componentEventSleepUpdate(child, sourceId, channelId, String sleepState) {
-    logFull "Reolink source ${sourceId} ch ${channelId}: event sleep push -- '${sleepState}' (not yet acted on)"
+/** Channel state push (cmd_id 145): state "connect" = online, loginState "standby" = asleep. Not every hub sends it. */
+def componentEventSleepUpdate(child, sourceId, channelId, String sleepState, String loginState = null) {
+    def c = getSourceBridge(sourceId as Integer)?.getChildDevice(childDni(sourceId, channelId as Integer))
+    if (!c) return
+    logFull "Reolink source ${sourceId} ch ${channelId}: channel state push -- state='${sleepState}', loginState='${loginState}'"
+    boolean online = sleepState == "connect"
+    if (online && loginState) applySleep(c, loginState == "standby")
+    if (sleepState && online != (c.currentValue("healthStatus") != "offline")) healthDueNow(sourceId)
+}
+
+// ---------- Health (v1.6.26) ----------
+
+private void healthDueNow(sourceId) { HEALTH_NEXT["${app.id}:${sourceId}".toString()] = 0L }
+
+private int offlineCount(sourceId) { childrenForSource(sourceId).count { it.currentValue("healthStatus") == "offline" } as int }
+
+/** Discovery label: the device's healthStatus, or what discovery itself just saw. */
+private boolean channelOffline(sourceId, ch, boolean justRan) {
+    def health = getSourceBridge(sourceId)?.getChildDevice(childDni(sourceId, ch.channel))?.currentValue("healthStatus")
+    if (justRan || !health) return ch.offline == true
+    return health == "offline"
+}
+
+/** Run by schedulerTick(). At most one source sends a request per tick. */
+private void healthTick(long nowMs) {
+    boolean asked = false
+    (state.sources ?: []).each { src ->
+        String key = "${app.id}:${src.id}".toString()
+        Long due = HEALTH_NEXT[key] as Long
+        if (due == null) { HEALTH_NEXT[key] = nowMs + HEALTH_FAST_MS; return }   // reboot or update: let connections start
+        if (nowMs < due || asked) return
+        HEALTH_NEXT[key] = nowMs + HEALTH_CHECK_MS
+        try {
+            asked = checkSourceHealth(src, nowMs, key)
+        } catch (e) {
+            if (isLoadLimitError(e)) throw e
+            logFull "Reolink source ${src.id}: health check failed -- ${e.message}"
+        }
+    }
+}
+
+/** Returns true if it sent a request. No answer from a source that isn't known to be down changes nothing. */
+private boolean checkSourceHealth(src, long nowMs, String key) {
+    List kids = childrenForSource(src.id) as List
+    if (!kids) return false
+    boolean connected = isSourceEventConnected(src.id)
+    boolean down = !connected && state.sourceUnreachable?.get(src.id.toString()) == true
+    if (!down && !connected && bridgeStarting(src.id, nowMs)) { HEALTH_NEXT[key] = nowMs + HEALTH_FAST_MS; return false }
+    Map channels = null
+    boolean asked = false
+    if (!down && src.isHub) {
+        asked = true
+        channels = channelStatusMap(src.id)
+        if (channels == null) return true
+    }
+    boolean soon = !src.isHub
+    kids.each { child ->
+        Map ch = channels?.get(child.getDataValue("channel") as Integer) as Map
+        boolean online = !down && (!src.isHub || flagOn(ch?.online))
+        if (!online) soon = true
+        applyHealth(child, online)
+        if (online && connected && ch?.sleep != null) applySleep(child, flagOn(ch.sleep))
+    }
+    if (soon) HEALTH_NEXT[key] = nowMs + HEALTH_FAST_MS
+    return asked
+}
+
+private boolean flagOn(v) { v != null && v.toString() in ["1", "true"] }
+
+/** GetChannelstatus as channel -> entry, or null if there was no usable answer. */
+private Map channelStatusMap(sourceId) {
+    def token = reolinkLogin(sourceId)
+    if (!token) return null
+    def out = doReolinkApiCall(getSource(sourceId), sourceId, "GetChannelstatus", token, [:], null, true)
+    if (out.value == null && out.rspCode == -6) {
+        def src = getSource(sourceId)
+        src.token = null
+        src.tokenExpires = 0
+        token = reolinkLogin(sourceId)
+        if (token) out = doReolinkApiCall(src, sourceId, "GetChannelstatus", token, [:], null, true)
+    }
+    List list = out.value?.status as List
+    return list ? list.collectEntries { [(it.channel as Integer): it] } : null
+}
+
+/** Online right away; offline only after a second check about a minute later. */
+private void applyHealth(child, boolean online) {
+    String dni = child.deviceNetworkId
+    def was = child.currentValue("healthStatus")
+    if (online) {
+        HEALTH_MISS.remove(dni)
+        if (was == "online") return
+        child.receiveHealthStatus("online")
+        if (was == "offline") logNormal "${child.displayName} is back online"
+        return
+    }
+    if (was == "offline") return
+    Long first = HEALTH_MISS.putIfAbsent(dni, now()) as Long
+    if (first == null || now() - first < HEALTH_CONFIRM_MS) return
+    HEALTH_MISS.remove(dni)
+    child.receiveHealthStatus("offline")
+    log.warn "${child.displayName} is offline"
+}
+
+private void applySleep(child, boolean asleep) {
+    if (powerModeOf(child) == "battery") child.receiveSleepStatus(asleep ? "asleep" : "awake")
 }
 
 /**
@@ -3388,7 +3532,9 @@ def createSelectedChildren(sourceId) {
         def wantIt = settings["create_${sourceId}_${ch.channel}"]
         def dni = childDni(sourceId, ch.channel)
         def existing = bridge.getChildDevice(dni)
+        if (ch.offline && !existing) return
         if (wantIt && !existing) {
+            healthDueNow(sourceId)
             def driverName = ch.deviceType == "doorbell" ? "Reolink Doorbell" : "Reolink Camera"
             def pollDefault = ch.isBattery ? DEFAULT_BATTERY_POLL_SEC : DEFAULT_WIRED_POLL_SEC
             def child = bridge.createChannelDevice(driverName, dni, ch.name, pollDefault as Integer, ch.supportedFeatures ?: [])
@@ -3929,6 +4075,7 @@ def schedulerTick() {
             state.nextSnapshotDue = snapDue
             state.nextBatteryCheckDue = battDue
         }
+        if (!limited) healthTick(nowMs)
         if (limited) {
             startLoadBackoff(limitedAt ?: "polling")
         } else if (dirty && state.loadBackoffLevel) {
