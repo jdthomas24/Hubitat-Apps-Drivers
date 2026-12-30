@@ -1,12 +1,14 @@
 /**
  * Device Health Monitor
- * Version: 1.8.2
+ * Version: 1.8.3
  *
  * Learns each device's normal check-in pattern and flags devices that go quiet, across
  * Zigbee, Z-Wave, Matter, Hub Mesh, LAN, Virtual and Hub Variable. Verifies Poor/Offline
  * devices by state events, refresh/ping, the hub's Z-Wave and Zigbee radio data, or Hue Bridge /
  * Konnected Panel round-trips. Optional OAuth web portal.
  *
+ * v1.8.3 -- Tips redesigned to match Battery Monitor 2.8.8: the app's own colored labels beside short explanations,
+ *    one highlighted takeaway per topic, and the fine print folded under More detail. No changes to monitoring.
  * v1.8.2 -- Fixed: hub radio times without a time zone (2026-11-21T05:59:18.088) didn't parse, so every Z-Wave
  *    radio check read as no answer (3 = Offline). zwParseTime() reads offset or local times, with or without
  *    fractions; a local time in the future is read as UTC. False misses are cleared once (radioFix182).
@@ -80,7 +82,7 @@ definition(
     oauth: true
 )
 
-@Field static final String APP_VERSION = "1.8.2"
+@Field static final String APP_VERSION = "1.8.3"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-device-health-monitor/163229"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -4437,102 +4439,158 @@ private void runBulkAction() {
 // ============================================================
 // ===================== TIPS CONTENT ========================
 // ============================================================
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='bm-tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='bm-tip-num'>${n}</span>" }
+    def note = { String t -> "<span class='bm-note bm-muted'>${t}</span>" }
     [
+        // ---------- Getting started ----------
         [id: "best", label: "Tips for best results", title: "Tips for best results", group: "Getting started", icon: "pi-star",
-            body: "<p>A few habits that make health ratings more accurate and alerts more useful.</p>",
-            checklist: [
-                [title: "Give new devices a few days", detail: "Each device needs 3 samples before it leaves Pending."],
-                [title: "Add your Hue Bridge and Konnected Panel", detail: "Lets Hue bulbs and Konnected sensors be verified through the bridge."],
-                [title: "Assign locations", detail: "Groups devices by room in the portal and Summary."],
-                [title: "Check unsure connection types", detail: "Device actions, Connection type unsure filter."],
-                [title: "Run Force Scan after updating", detail: "Refreshes every health score right away."],
-                [title: "Snooze devices you're working on", detail: "They stay monitored but leave notifications alone."]
+            intro: "A few habits that make the ratings more accurate.",
+            rows: [
+                [lbl("Be patient"), "Give new devices a few days", "Each one needs 3 samples before it leaves ${bmPill('Pending', 'gray')}"],
+                [lbl("Hue, Konnected"), "Add the bridge or panel too", "The app can then check your bulbs and sensors through it."],
+                [lbl("Locations"), "Sort devices by room", "Makes the Summary and portal easier to scan."],
+                [lbl("Wrong type?"), "Check the connection type", "In Device actions, turn on Connection type unsure to find them."],
+                [lbl("After an update"), "Run Force scan", "Refreshes every rating right away."],
+                [lbl("Working on it?"), "Snooze the device", "It's still watched, but you won't get messages about it."]
             ]],
         [id: "portal", label: "Web portal", title: "Web portal", group: "Getting started", icon: "pi-globe",
-            body: "<p>A live dashboard that works on any phone, tablet, or computer. It loads instantly and fetches device data in the background, then refreshes every 60 seconds.</p>" +
-                "<p>Group devices by protocol, health, or location, search, and turn on <b>Issues only</b>. Tap any device to set its location or a note.</p>",
-            checklist: [
-                [title: "Open Apps Code", detail: "Find Device Health Monitor in the list."],
-                [title: "Enable OAuth", detail: "OAuth (top right), then Enable OAuth in App, then Update."],
-                [title: "Return and tap Done", detail: "The links appear under Settings, Web portal."]
-            ]],
+            intro: "A live page for any phone, tablet, or computer. It refreshes every 60 seconds.",
+            rows: [
+                [num(1), "Open Apps Code", "Find Device Health Monitor in the list."],
+                [num(2), "Turn on OAuth", "Tap OAuth at the top right, then Enable OAuth in App, then Update."],
+                [num(3), "Go back to the app and tap Done", "Your links show up under Settings, Web portal."]
+            ],
+            note: ["info", "Tap any device in the portal to set its location or add a note."],
+            more: "Group devices by protocol, health, or location, search by name, or turn on <b>Issues only</b>."],
+
+        // ---------- Health ----------
         [id: "ratings", label: "Health ratings", title: "Health ratings", group: "Health", icon: "pi-heart",
-            body: "<p>Health compares the time since a device's last check-in with its usual check-in.</p>" +
-                "<table><tr><td><b>Pending</b></td><td>Still learning (3 samples needed)</td></tr>" +
-                "<tr><td><b>Excellent</b></td><td>Within 1.5x of usual</td></tr>" +
-                "<tr><td><b>Good</b></td><td>Within 3x of usual</td></tr>" +
-                "<tr><td><b>Fair</b></td><td>Within 6x of usual</td></tr>" +
-                "<tr><td><b>Quiet</b></td><td>Fair, but confirmed reachable, so it's idle rather than lost</td></tr>" +
-                "<tr><td><b>Poor</b></td><td>Beyond 6x of usual</td></tr>" +
-                "<tr><td><b>Offline</b></td><td>No activity for the offline threshold (default 168 hours)</td></tr></table>" +
-                "<p><b>Dead batteries:</b> a Zigbee, Z-Wave, or Matter device reporting a battery of ${DEAD_BATTERY_PCT}% or lower shows <b>Poor</b> at best, " +
-                "whatever its timing says, with the battery level shown. It clears once a new battery reports.</p>" +
-                "<p><b>Driver reports offline:</b> some drivers publish their own <b>Health Status</b> (or <b>Online Status</b> for Echo devices). " +
-                "When it reads offline, the device shows <b>Poor</b> at best with a note. Z-Wave and Zigbee devices are checked with the hub radio right away " +
-                "and go Offline after 3 missed checks; others reach Offline through the normal timer. If the device is still active or answers the hub radio, " +
-                "DHM trusts that over the driver. These attributes never count as activity.</p>" +
-                "<p><b>Low activity</b> marks devices monitored 7+ days with fewer than 3 samples. If they can't be verified, they're capped at Poor instead of Offline.</p>"],
+            intro: "Health is about how long it's been since a device checked in, compared with how often it usually does.",
+            rows: [
+                [bmPill("Excellent", "green") + " " + bmPill("Good", "green"), "Checking in like it should", "Nothing to do."],
+                [bmPill("Quiet", "blue"), "Idle, but still there", "It's been a while, but the app confirmed it's reachable."],
+                [bmPill("Fair", "amber"), "Later than usual", "Keep an eye on it."],
+                [bmPill("Poor", "red"), "Much later than usual", "Take a look."],
+                [bmPill("Offline", "red"), "Nothing for too long", "No activity for 168 hours, or your own Offline threshold."],
+                [bmPill("Pending", "gray"), "Still learning", "Needs 3 samples."]
+            ],
+            note: ["info", "Health isn't the battery level. Battery Monitor watches that."],
+            more: "<b>The cutoffs:</b> Excellent is within 1.5x of the usual check-in, Good within 3x, Fair within 6x, and Poor is beyond that.<br><br>" +
+                "<b>Dead batteries:</b> a Zigbee, Z-Wave, or Matter device with a battery of ${DEAD_BATTERY_PCT}% or lower shows Poor at best, with the battery level beside it. It clears once a new battery reports.<br><br>" +
+                "<b>Driver reports offline:</b> some drivers say when a device is offline (Health Status, or Online Status on Echo devices). The device then shows Poor at best. " +
+                "Z-Wave and Zigbee devices are checked with the hub radio right away and go Offline after 3 missed checks. Others go Offline through the normal timer. " +
+                "If the device is still active or answers the radio, the app trusts that over the driver.<br><br>" +
+                "<b>Low activity:</b> watched for 7 days or more with fewer than 3 samples. If it can't be verified, it stops at Poor instead of Offline."],
         [id: "baselines", label: "Usual check-in", title: "How the usual check-in is learned", group: "Health", icon: "pi-chart-line",
-            body: "<p>Each time a device checks in, the time since its previous check-in becomes a smoothed sample. Up to 20 are kept, and the average is its usual check-in.</p>" +
-                "<p>A sample only counts when at least half the scan interval (up to 30 minutes) has passed. Minimum baselines keep burst-use devices from learning an unrealistically short pattern: 8 hours for LAN and Hub Mesh, 2 hours for Matter, and 24 hours for Virtual and Hub Variable.</p>"],
+            intro: "Every device has its own rhythm. The app learns it, so a plug and a motion sensor aren't held to the same rule.",
+            rows: [
+                [lbl("Sample"), "The time between two check-ins", "The app keeps up to 20 of them."],
+                [lbl("Usual check-in"), "The average of those samples", "Health is measured against this."]
+            ],
+            note: ["ok", "Nothing to set up. It keeps learning on its own."],
+            more: "<b>What counts:</b> a sample only counts when at least half the scan interval has passed, up to 30 minutes.<br><br>" +
+                "<b>Minimums:</b> these keep a device used in bursts from learning a pattern that's too short. LAN and Hub Mesh use at least 8 hours, Matter 2 hours, and Virtual and Hub Variable 24 hours."],
         [id: "quiet", label: "Quiet devices", title: "Quiet: idle, not lost", group: "Health", icon: "pi-moon",
-            body: "<p>A device that would be Fair but has confirmed it's reachable shows as <b>Quiet</b> and isn't counted as an issue.</p>" +
-                "<p><b>Verified reachable</b> means real confirmation: a check-in, a state event, or a Hue/Konnected bridge round-trip. " +
-                "<b>Responded to refresh, unconfirmed</b> means a refresh didn't fail but delivery couldn't be confirmed (when hub radio data isn't available). " +
-                "That provisional trust lasts up to 2x the offline threshold, then the device shows its real status for a full threshold before it can go Quiet again.</p>"],
+            rows: [
+                [bmPill("Quiet", "blue"), "It hasn't done much lately", "It would be Fair, but the app confirmed it's still reachable."],
+                [note("verified reachable"), "Confirmed for real", "It checked in, sent an event, or answered through its Hue or Konnected bridge."],
+                [note("responded to refresh, unconfirmed"), "Probably fine", "A refresh didn't fail, but there's no proof it arrived."]
+            ],
+            note: ["ok", "Quiet isn't counted as an issue. Nothing to do."],
+            more: "Unconfirmed trust lasts up to 2x your Offline threshold. After that, the device shows its real status for a full threshold before it can go Quiet again. " +
+                "It's only used when hub radio data isn't available."],
+
+        // ---------- Verification ----------
         [id: "verify", label: "How verification works", title: "How verification works", group: "Verification", icon: "pi-check-circle",
-            body: "<p>When a device drops to Poor or Offline, the app tries to confirm it's still reachable before alerting you.</p>",
-            checklist: [
-                [title: "State event", detail: "A state change after its last check-in counts as proof. No ping needed."],
-                [title: "Refresh or ping", detail: "Otherwise the app sends refresh() or ping()."],
-                [title: "Hold at Fair", detail: "A pingable device entering Poor is held at Fair for one scan while it's checked."],
-                [title: "Resets on recovery", detail: "Back to Good or Excellent, verification starts fresh next time."]
+            intro: "When a device drops to Poor or Offline, the app checks that it's really gone before it tells you.",
+            rows: [
+                [bmPill("Verified", "green"), "It's there", "The app has real proof."],
+                [bmPill("Verified (auto)", "blue"), "Probably there", "A refresh went out fine, but nothing confirmed it."],
+                [bmPill("No answer", "red"), "It missed a radio check", "Three in a row and it's Offline."],
+                [bmPill("Verifiable", "amber"), "Can be checked", "It just hasn't been yet."],
+                [bmPill("Can't verify", "gray"), "No way to check it", "The app goes by its check-ins alone."]
             ],
-            warning: "<b>A refresh that succeeds isn't proof on its own.</b><br>Hubitat hands the command to the mesh without confirming delivery. " +
-                "Z-Wave and Zigbee devices are confirmed through the hub's radio data instead. See <b>Hub radio check</b>."],
+            more: "<b>How it checks</b><br>&bull; A state change after its last check-in counts as proof, so nothing is sent.<br>&bull; Otherwise the app sends a refresh or a ping.<br>" +
+                "&bull; A device it can ping is held at Fair for one scan while it's being checked.<br>&bull; Once it's back to Good or Excellent, it starts fresh next time.<br><br>" +
+                "<b>Why a refresh isn't proof:</b> Hubitat sends the command without confirming it arrived. Z-Wave and Zigbee devices are confirmed through the hub's radio data instead. See Hub radio check."],
         [id: "zwave", label: "Hub radio check", title: "Hub radio check (Z-Wave and Zigbee)", group: "Verification", icon: "pi-wifi",
-            body: "<p>Many devices answer the hub without creating an event, because their state didn't change. Last Activity never moves, " +
-                "so they can look dead when they're fine. DHM reads the hub's own radio data instead, the same data behind <b>Z-Wave Details</b> and <b>Zigbee Details</b>, " +
-                "which records every message the hub actually hears, whatever driver the device uses.</p>" +
-                "<p><b>Mains devices</b> (Z-Wave, and Zigbee without a battery) are sent a refresh, then DHM checks whether the hub heard the answer. " +
-                "Checks go out about one per second so they never crowd out your normal commands.</p>" +
-                "<p><b>Battery devices</b> sleep, so they're never probed. Their own check-ins still count as activity (Zigbee messages always do), " +
-                "and a silent one reaches Offline through the offline timer.</p>",
-            checklist: [
-                [title: "Answered", detail: "Confirmed reachable and back to healthy."],
-                [title: "Missed once or twice (mains devices)", detail: "Shown as No answer. One miss can be a mesh hiccup."],
-                [title: "Missed 3 checks in a row (mains devices)", detail: "Offline, whatever timing says. It keeps being checked, so recovery is caught."],
-                [title: "Check any time", detail: "Device actions, Check with hub radio. Deep verification checks every unconfirmed device at once."]
+            intro: "Some devices answer the hub but have nothing new to report, so they look dead when they're fine. The hub's radio hears them anyway, so the app asks the radio.",
+            rows: [
+                [bmPill("Verified", "green"), "It answered", "Back to healthy."],
+                [bmPill("No answer", "red"), "Missed once or twice", "Could just be a hiccup."],
+                [bmPill("Offline", "red"), "Missed 3 in a row", "It keeps checking, so you'll see it come back."],
+                [lbl("Check it now"), "Device actions, Check with hub radio", "Deep verification checks every unconfirmed device at once."]
             ],
-            warning: "<b>Using Hub Login Security?</b><br>DHM needs your hub login to read radio data. " +
-                "Enter it under <b>Settings, General</b>. Without it, devices are still monitored but can't be confirmed through the hub radio."],
+            note: ["warn", "<b>Using Hub Login Security?</b> Enter your hub login under Settings, General, or the app can't read the radio."],
+            more: "<b>Plugged-in devices:</b> Z-Wave devices, and Zigbee ones without a battery, get a refresh, then the app looks for the answer. Checks go out about one per second so they don't slow down your normal commands.<br><br>" +
+                "<b>Battery devices:</b> they sleep, so they're never checked this way. Their own check-ins still count, and a silent one goes Offline through the normal timer.<br><br>" +
+                "<b>Where the data comes from:</b> the same place as Z-Wave Details and Zigbee Details in Hubitat."],
         [id: "bridges", label: "Hue and Konnected", title: "Hue and Konnected devices", group: "Verification", icon: "pi-sitemap",
-            body: "<p>Add your <b>Hue Bridge</b> (or CoCoHue Bridge) and <b>Konnected Alarm Panel</b> to monitored devices. " +
-                "When a bulb or sensor goes Poor or Offline, the app refreshes the bridge or panel. That's a real network round-trip, so success confirms the device immediately, even if it has sat untouched for weeks.</p>"],
+            intro: "Add the bridge or panel to your monitored devices, and the app can check everything behind it.",
+            rows: [
+                [lbl("Hue"), "Add your Hue Bridge", "A CoCoHue Bridge works too."],
+                [lbl("Konnected"), "Add your Konnected Alarm Panel", "Covers the sensors wired to it."]
+            ],
+            note: ["ok", "It's a real check, so a bulb is confirmed right away even if nobody has touched it for weeks."]],
         [id: "radioonly", label: "Radio seen, no events", title: "Radio seen, no events", group: "Verification", icon: "pi-volume-off",
-            body: "<p>The hub radio hearing a device proves it's reachable, not that it's working. A stuck radar or a contact sensor near the end of its battery can keep talking to the hub for weeks after its real reports stop.</p>" +
-                "<p>When a Zigbee or Z-Wave device that normally reports regularly has sent no events for your <b>Offline threshold</b>, but the radio still hears it, it shows <b>Poor</b> with <b>Radio seen, no events</b>. A power cycle or new battery usually fixes it, and the next real event clears it.</p>" +
-                "<p>Devices that are naturally quiet, like a rarely used plug, never trip this. Their pace is learned from events alone, so radio chatter can't hide a device that stopped reporting.</p>"],
+            intro: "The hub can still hear the device, but the device has stopped reporting anything useful.",
+            rows: [
+                [bmPill("Poor", "red") + "<br>" + note("📡 Radio seen, last event 9d ago"), "Connected, but probably stuck", "Like a frozen motion sensor, or a contact sensor with a weak battery."]
+            ],
+            note: ["warn", "Turn it off and back on, or change the battery. The next real event clears it."],
+            more: "This only applies to Zigbee and Z-Wave devices that normally report regularly and have sent no events for your Offline threshold. " +
+                "Devices that are naturally quiet, like a plug you rarely use, never trip it."],
+
+        // ---------- Management ----------
         [id: "locations", label: "Locations", title: "Locations", group: "Management", icon: "pi-tags",
-            body: "<p>Locations are optional room or area groupings (Kitchen, Garage, Upstairs) that make the Summary, portal, and notifications easier to scan. " +
-                "They aren't for multiple hubs, and one location holding every device doesn't add anything.</p>" +
-                "<p>Define rooms under <b>Settings, Locations</b>. Assign them one device at a time in <b>Device actions</b>, several at once in <b>Bulk actions</b>, or by tapping a device in the portal. All three stay in sync.</p>"],
+            intro: "Optional rooms or areas, like Kitchen, Garage, or Upstairs. They make long lists easier to scan.",
+            rows: [
+                [num(1), "Add your rooms", "Settings, Locations."],
+                [num(2), "Assign your devices", "Use Device actions for one, Bulk actions for several, or tap a device in the portal."]
+            ],
+            note: ["info", "Locations aren't for multiple hubs. Putting every device in one location doesn't help either."]],
         [id: "snooze", label: "Snooze", title: "Snoozing devices", group: "Management", icon: "pi-bell-slash",
-            body: "<p>Turn snooze on under <b>Settings, Snooze</b> and set its length. Then snooze a device from <b>Device actions</b> or several from <b>Bulk actions</b>. " +
-                "Snoozed devices keep being monitored but are left out of notifications until the snooze ends.</p>"],
+            rows: [
+                [num(1), "Turn it on and set how long", "Settings, Snooze."],
+                [num(2), "Pick what to snooze", "Use Device actions for one, or Bulk actions for several."],
+                [bmPill("Snoozed", "gray"), "Still watched, no messages", "It ends on its own when the time is up."]
+            ]],
         [id: "overrides", label: "Correcting detection", title: "Correcting detection", group: "Management", icon: "pi-cog",
-            body: "<p>Auto-detect gets most devices right. When it doesn't, open the device in <b>Device actions</b> and turn on <b>Correct detection</b>.</p>" +
-                "<p><b>Connection type</b> is only offered for devices detected as Hub Mesh, LAN, Virtual, or Hub Variable, since Zigbee, Z-Wave, and Matter are read directly from the hub. " +
-                "Turn on <b>Connection type unsure</b> in the device list to find them. A ⚙ next to the type means you set it.</p>" +
-                "<p><b>Status shown</b> picks what appears in the State column. It's offered when a device reports more than one status (like a fan's switch and speed), or when the column shows something other than its one real status. Numeric readings like power or temperature don't count.</p>" +
-                "<p>Set either back to <b>Auto-detect</b> to undo it.</p>"],
+            intro: "The app usually gets it right. When it doesn't, open the device in Device actions and turn on <b>Correct detection</b>.",
+            rows: [
+                [lbl("Connection type"), "How it connects", "Turn on Connection type unsure in the device list to find ones to check."],
+                [lbl("Status shown"), "What the State column shows", "For devices with more than one status, like a fan's switch and speed."],
+                [lbl("⚙"), "You set this one", "Choose Auto-detect to undo it."]
+            ],
+            more: "<b>Connection type</b> can only be changed for Hub Mesh, LAN, Virtual, and Hub Variable. Zigbee, Z-Wave, and Matter are read straight from the hub.<br><br>" +
+                "<b>Status shown</b> also appears when the column shows something other than the device's one real status. Numbers like power or temperature don't count."],
+
+        // ---------- Troubleshooting ----------
         [id: "scanning", label: "Scanning", title: "Batch scanning", group: "Troubleshooting", icon: "pi-sync",
-            body: "<p>Devices are scanned in batches of 40 (25 on installs over 200 devices), 2 seconds apart, so health updates progressively. A scan that hasn't finished within 2 minutes is reset automatically.</p>"],
+            intro: "Devices are scanned in small groups, so your hub stays responsive.",
+            rows: [
+                [lbl("Groups of 40"), "2 seconds apart", "25 at a time if you have more than 200 devices."],
+                [lbl("Stuck scan"), "Fixes itself", "A scan that isn't done in 2 minutes is reset."]
+            ],
+            note: ["info", "Ratings update a few at a time during a scan. That's normal."]],
         [id: "unknown", label: "Unknown devices", title: "Devices shown as Unknown", group: "Troubleshooting", icon: "pi-question-circle",
-            body: "<p>Devices whose connection type can't be read at all are skipped, and counted under <b>Monitored devices</b>. Devices detected as Hub Mesh, LAN, Virtual, or Hub Variable are still monitored; correct their connection type in <b>Device actions</b> if it's wrong.</p>"],
+            rows: [
+                [lbl("Unknown"), "The app can't tell how it connects", "It's skipped, and counted under Monitored devices."],
+                [lbl("Wrong type"), "Still watched", "For Hub Mesh, LAN, Virtual, or Hub Variable, you can fix the type in Device actions."]
+            ]],
         [id: "logging", label: "Logging", title: "Logging", group: "Troubleshooting", icon: "pi-file",
-            body: "<p>Scans log a start and finish line at info level so you can confirm they run. <b>Info logging</b> (bottom of the main page) is on by default; turn it off to keep your logs quiet. Warnings and errors still log. <b>Debug logging</b> adds step-by-step detail and turns itself off after 30 minutes.</p>"]
+            intro: "Both switches are at the bottom of the main page.",
+            rows: [
+                [lbl("Info logging"), "Shows each scan start and finish", "On by default. Turn it off for quieter logs."],
+                [lbl("Debug logging"), "Step-by-step detail", "Turns itself off after 30 minutes."]
+            ],
+            note: ["info", "Warnings and errors always show, even with both off."]]
     ]
 }
 
@@ -4645,21 +4703,20 @@ def tipsPage(params = null) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='bm-tip-row'><div class='bm-tip-left'>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='bm-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='bm-tip-box bm-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='bm-tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -4685,8 +4742,19 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
-  .app-tip-copy table { width: 100%; border-collapse: collapse; margin: 0 0 16px; }
-  .app-tip-copy td { padding: 6px 8px; border-bottom: 1px solid var(--surface-border, #e4e7ec); }
+  ${bmToneCss()}
+  .bm-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; white-space: nowrap; }
+  .bm-muted { color: var(--text-color-secondary, #6b7280); }
+  .bm-note { font-size: 13px; }
+  .bm-tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .bm-tip-row:first-child { border-top: 0; padding-top: 0; }
+  .bm-tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .bm-tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .bm-tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .bm-tip-more { margin-top: 14px; }
+  .bm-tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .bm-tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .bm-tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, #dfe3e8); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   #formApp:has(.app-tips-index) #fieldsetAppButtons { clear: both; }
@@ -4696,12 +4764,6 @@ private String tipsStylesHtml() {
   }
 </style>
 """
-}
-
-private String warningMessageHtml(String content, String extraClasses = "") {
-    "<div class='p-message p-message-warn app-message flex align-items-center gap-2 ${extraClasses}'>" +
-        "<div class='flex-shrink-0'><i class='fa-solid fa-exclamation-triangle text-xl' aria-hidden='true'></i></div>" +
-        "<div class='min-w-0 flex-1'>${content}</div></div>"
 }
 
 private String appPageSpacingCss() {

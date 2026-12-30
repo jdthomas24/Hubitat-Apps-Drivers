@@ -1,3 +1,20 @@
+**Release: Device Health Monitor v1.8.3**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting was mostly long paragraphs, so the part you needed was easy to miss.
+
+**The Fix:**
+- **Colored labels.** Each tip shows the same labels you see in the app, like Quiet, Poor, Verified and No answer, with a short explanation next to each one.
+- **One takeaway.** Most tips have a colored box with the main thing to know, including when there's nothing to do.
+- **Less to read.** The finer points are still there, under **More detail**.
+- All 15 topics are updated, and they match the new tips in Battery Monitor 2.0.
+
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed. Monitoring, settings and history are the same.
+
+---
+
 **Release: Device Health Monitor v1.8.2**
 Fixed the hub radio check reporting Z-Wave devices as no answer when they had answered.
 
