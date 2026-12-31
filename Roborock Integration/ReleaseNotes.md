@@ -1,3 +1,20 @@
+**Release: Roborock Integration v1.1.7**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting was mostly paragraphs and long lists, so the part you needed was easy to miss.
+- The topics were out of order. Setup was fifth, and **Next topic** jumped between sections.
+
+**The Fix:**
+- All 15 topics now have labels, steps or statuses on the left with a short explanation next to each one.
+- Most tips have a colored box with the main thing to know. The finer points are under **More detail**.
+- Topics are in order, and the page opens on **Setup**.
+
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed.
+
+---
+
 **Release: Roborock Integration v1.1.6**
 The app now tells you when a remap changed your vacuum's room IDs.
 

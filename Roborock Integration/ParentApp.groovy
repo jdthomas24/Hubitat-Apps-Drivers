@@ -41,6 +41,7 @@
      -1.1.4: Finished or recharging tip (mission attribute, with the in_cleaning data behind it).
      -1.1.6 (includes unreleased 1.1.5): a vacuum whose room IDs changed (remap) reports it through componentMapChanged(); the banner and its card
       say so until a Rescan. Rescan also has each vacuum read its room IDs again. After a remap tip. Rescan only asks for an IP when a vacuum has none.
+     -1.1.7: tips redesigned (labels, short explanations, fine print under More detail) and reordered, Setup first.
 */
 
 import groovy.transform.Field
@@ -50,7 +51,7 @@ import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
-@Field static final String APP_VERSION = "1.1.6"
+@Field static final String APP_VERSION = "1.1.7"
 @Field static final long SCENES_COOLDOWN_MS = 300000L
 @Field static final Map scenesPending = new ConcurrentHashMap()
 @Field static final Map MEM = new ConcurrentHashMap()          // "appId:name" -> per-vacuum data (macs, vacRooms, ipLookups)
@@ -842,146 +843,195 @@ private void logE(String m) { log.error m }
 private void logD(String m) { if (settings.logLevel == "Full") log.debug m }
 
 // ---------- Tips & Troubleshooting ----------
-@Field static final String DEFAULT_TIP_TOPIC = "local"
+@Field static final String DEFAULT_TIP_TOPIC = "setup"
 
-/** Tips topics. Fields: id, label, title, group, icon (PrimeIcons), body; optional checklist, warning, append. */
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
-        [id: "local", label: "Local vs cloud", title: "What runs locally, and what needs the cloud", group: "How it works", icon: "pi-home",
-            body: "<p>After the one-time sign-in, Hubitat talks straight to each vacuum on your network (TCP port 58867). Roborock's servers aren't involved for status or commands from Hubitat.</p>" +
-                "<p><b>Local</b> (keeps working with your internet down):</p>",
-            checklist: [
-                [title: "Status", detail: "State, current room, clean area, time and percent, battery, errors, fan and mop modes, consumables."],
-                [title: "Commands from Hubitat", detail: "Vacuum Control (Start, Pause, Resume, Dock), Vacuum Rooms, Dock Control (empty bin, wash mop), and fan and mop settings through Execute."]
+        // ---------- Getting started ----------
+        [id: "setup", label: "Setup", title: "Setting up a vacuum", group: "Getting started", icon: "pi-cog",
+            rows: [
+                [num(1), "Sign in", "Use your Roborock email and the code they send you. Your vacuums show up on the main page."],
+                [num(2), "Enter each vacuum's IP address", "Find it in your router, or in the Roborock app under Device info."],
+                [num(3), "Tap Done", "Each vacuum gets a device. It should show <b>healthStatus online</b> in a few seconds."]
             ],
+            note: ["info", "Reserving the IP in your router keeps it from changing. The vacuum's card shows the <b>MAC</b> address you need once it's connected."],
+            more: "Roborock doesn't share the IP address, which is why you have to enter it. If it changes later, the app finds the new one through Roborock's cloud, as long as you're signed in."],
+        [id: "models", label: "Confirmed models", title: "Confirmed models", group: "Getting started", icon: "pi-check-circle",
+            rows: [
+                [pill("Confirmed", "green"), "Qrevo Curv X, Qrevo Curv 2 Flow, Qrevo 2 Pro, Saros 10R, S8 MaxV Ultra", "These use the L01 protocol."],
+                [pill("Confirmed", "green"), "Qrevo MaxV, Q5 Max+", "These use the 1.0 protocol."],
+                [pill("Should work", "blue"), "Other models on L01 or 1.0", "Your vacuum's card in the app shows which one it uses."],
+                [pill("Not supported", "red"), "Dyad, Zeo and the newer Q7 and Q10 models", "They use Roborock's B01 protocol. Older ones like the Q7 Max work."]
+            ],
+            note: ["info", "<b>Yours isn't listed?</b> Tap <b>Diagnostics</b> on its device and post the report in the forum thread so it can be added."],
+            more: "Vacuums made for the China market may refuse local status outside China."],
+        [id: "updates", label: "Status updates", title: "How status stays up to date", group: "Getting started", icon: "pi-refresh",
+            intro: "The vacuum doesn't send updates on its own, so the driver checks it. Want it now? Tap <b>Refresh</b>.",
+            rows: [
+                [lbl("Working"), "Every 20 seconds", "Cleaning, returning, or busy at the dock."],
+                [lbl("Docked"), "Every 1, 2 or 5 minutes", "You pick, with the <b>Docked poll</b> setting."],
+                [lbl("After a command"), "3 seconds later", "To pick up what changed."]
+            ],
+            note: ["info", "<b>switch</b> is on while the vacuum is working, and off when it's docked, paused or idle. To know when a whole job is done, use <b>mission</b> (see Finished or recharging)."],
+            more: "<b>Clean area</b> shows as <b>cleanArea (sq ft)</b> or <b>cleanArea (sq m)</b>. The <b>Area unit</b> preference follows the hub unless you pick one (Celsius hubs use square meters). Changing it renames the attribute, so update any rules that use it.<br><br>" +
+                "<b>Refresh</b> logs one line at the Normal log level: <i>Refreshed, no changes</i>, or how many values changed.<br><br>" +
+                "<b>Dropped connections:</b> the vacuum closes its connection now and then. The driver reconnects within seconds, and only shows offline if it stays down for 90 seconds."],
+
+        // ---------- How it works ----------
+        [id: "local", label: "Local vs cloud", title: "What works without the internet", group: "How it works", icon: "pi-home",
+            intro: "After you sign in once, Hubitat talks straight to each vacuum on your network.",
+            rows: [
+                [lbl("Status"), "All of it", "State, room, battery, errors, clean area, time and percent, fan and mop modes, and consumables."],
+                [lbl("Vacuum Control"), "Start, Pause, Resume, Dock", "Straight from Hubitat."],
+                [lbl("Vacuum Rooms"), "Clean the rooms you pick", "By room ID."],
+                [lbl("Dock Control"), "Empty the bin, wash the mop", "While it's docked."],
+                [lbl("Execute"), "Fan and mop settings", "And other raw commands."]
+            ],
+            note: ["ok", "These keep working when your internet is down."],
+            more: "The local connection uses TCP port 58867.",
             append: "cloud"],
         [id: "cloud", label: "Cloud only", title: "What still needs Roborock's cloud", group: "How it works", icon: "pi-cloud",
-            body: "<p>These go through Roborock's servers and stop working if your internet or Roborock's cloud is down:</p>",
-            checklist: [
-                [title: "Sign-in and Rescan", detail: "Brings in your vacuums, their local keys, room names and scenes. Only needed at setup or after you rename rooms."],
-                [title: "Room names and scenes (automatic)", detail: "Room names and scenes are re-read from Roborock once a day (early morning). Scenes also refresh when you tap Refresh or Initialize on a vacuum (at most once every 5 minutes), and after a scene fails to run. Room names only change on the daily read or Rescan, since Roborock limits how often they can be read."],
-                [title: "IP recovery (automatic)", detail: "If a vacuum can't be reached for 90 seconds, the app asks Roborock's cloud for its current IP, checks the MAC matches, updates the IP and reconnects locally. At most once every 10 minutes per vacuum. Needs you to be signed in."],
-                [title: "Vacuum Scene", detail: "Roborock scenes live in your Roborock account, so running one goes through the cloud. It's the only device command that does."],
-                [title: "Jobs started from the Roborock app", detail: "The app sends its commands through Roborock's cloud. Hubitat still sees the job locally once it starts."]
+            intro: "These stop working if your internet or Roborock's cloud is down.",
+            rows: [
+                [lbl("Sign-in and Rescan"), "Brings in vacuums, rooms and scenes", "Only for setup, or after you rename or remap rooms."],
+                [lbl("Vacuum Scene"), "Runs a Roborock scene", "It's the only device command that uses the cloud."],
+                [lbl("Finding a new IP"), "When a vacuum's address changes", "Automatic, while you're signed in."],
+                [lbl("Room and scene names"), "Updated once a day", "Early in the morning."],
+                [lbl("The Roborock app"), "Sends its own commands through the cloud", "Hubitat still sees the job once it starts."]
             ],
-            warning: "<b>Signing out doesn't stop local control.</b><br>Vacuums keep running locally, and room names stay as last known (the banner reads <b>Signed out</b>). You only need to sign in again to Rescan or run scenes. If the banner says <b>Sign in again</b>, Roborock stopped accepting the saved sign-in: sign out and back in.<br><br>" +
-                "<b>Your Roborock sign-in and local keys are stored encrypted on the hub.</b> After restoring onto a new hub they can't be read there, so sign in again and tap <b>Rescan</b>."],
-        [id: "models", label: "Confirmed models", title: "Confirmed models", group: "Getting started", icon: "pi-check-circle",
-            body: "<p>Confirmed working locally:</p>" +
-                "<table style='border-collapse:collapse;margin:6px 0 10px'><tr><th style='text-align:left;padding:3px 14px 3px 0'>Model</th><th style='text-align:left;padding:3px 0'>Local protocol</th></tr>" +
-                [["Qrevo Curv X", "L01"], ["Qrevo Curv 2 Flow", "L01"], ["Qrevo 2 Pro", "L01"], ["Saros 10R", "L01"], ["S8 MaxV Ultra", "L01"], ["Qrevo MaxV", "1.0"], ["Q5 Max+", "1.0"]]
-                    .collect { "<tr><td style='padding:3px 14px 3px 0'>${it[0]}</td><td style='padding:3px 0'>${it[1]}</td></tr>" }.join("") + "</table>" +
-                "<p>Other models that use L01 or 1.0 should work too. Your vacuum's card in the app shows which one it uses. If yours isn't listed, tap <b>Diagnostics</b> on its device and post the report in the forum thread so it can be added.</p>" +
-                "<p><b>Not supported:</b> Dyad, Zeo and the newer Q7 / Q10 models that use Roborock's B01 protocol (older models like the Q7 Max work). Units made for the China market may refuse local status outside China.</p>"],
-        [id: "errors", label: "Errors and alerts", title: "Using errors in rules", group: "Using it", icon: "pi-exclamation-triangle",
-            body: "<p><b>error</b> shows what the vacuum reports, in Roborock's own words (for example <i>robot trapped</i> or <i>main brush jammed</i>). <b>dockError</b> does the same for the dock. Both read <i>no error</i> when all is well.</p>" +
-                "<p><b>For alerts, trigger on the change, not on one message:</b> a rule that fires when <b>error</b> changes and isn't <i>no error</i>, then sends the error text in the notification. That catches every problem, including ones you didn't plan for.</p>" +
-                "<p>The vacuum reports what its sensors see, not always the cause. A trapped robot with something against its intake can report <i>filter blocked or wet</i> even when the filter is fine.</p>" +
-                "<p>A code the integration doesn't know yet shows as <i>error</i> plus its number (for example <i>error 47</i>), and the log asks you to post it in the forum thread so it can be added.</p>"],
-        [id: "setup", label: "Setup", title: "Setting up a vacuum", group: "Getting started", icon: "pi-cog",
-            body: "<p>Sign in with your Roborock email and the code they send you. Your vacuums appear on the main page.</p>" +
-                "<p>Enter each vacuum's <b>IP address</b>. Roborock doesn't share it, so find it in your router or the Roborock app (Device info). Once connected, the vacuum's card shows its <b>MAC</b> address for a DHCP reservation in your router. If the IP changes anyway, the app finds the new one through Roborock's cloud while you're signed in.</p>" +
-                "<p>Tap <b>Done</b>. Each vacuum gets a device and should show <b>healthStatus online</b> within a few seconds.</p>"],
-        [id: "updates", label: "Status updates", title: "How status stays up to date", group: "Getting started", icon: "pi-refresh",
-            body: "<p>The vacuum doesn't send updates on its own, so the driver checks it: every 20 seconds while it's cleaning, returning or busy at the dock, every 1, 2 or 5 minutes while docked (the <b>Docked poll</b> setting), and 3 seconds after any command.</p>" +
-                "<p><b>switch</b> is on while the vacuum is working (cleaning, returning, washing or emptying at the dock) and off when it's docked, paused or idle. " +
-                "To know when a whole job is done, including one that stops to recharge, use <b>mission</b> (see Finished or recharging).</p>" +
-                "<p>Clean area shows as <b>cleanArea (sq ft)</b> or <b>cleanArea (sq m)</b>. The <b>Area unit</b> preference on the vacuum device follows the hub (Celsius: square meters) unless you pick one. Changing it renames the attribute, so update any rules that use it.</p>" +
-                "<p><b>Refresh</b> checks the vacuum now and logs one line (Log level Normal): <i>Refreshed, no changes</i> or how many values changed.</p>" +
-                "<p>The vacuum closes its connection now and then. The driver reconnects within seconds and only shows offline if it stays down for 90 seconds.</p>"],
+            note: ["ok", "<b>Signing out doesn't stop local control.</b> You only need to sign back in to Rescan, run scenes, or find a changed IP."],
+            more: "<b>Banner says Signed out:</b> room names stay as they were.<br><br>" +
+                "<b>Banner says Sign in again:</b> Roborock stopped accepting the saved sign-in. Sign out and back in.<br><br>" +
+                "<b>Moved to a new hub?</b> Your sign-in and local keys are stored encrypted, and a new hub can't read them. Sign in again and tap <b>Rescan</b>.<br><br>" +
+                "<b>Finding a new IP:</b> after 90 seconds without an answer, the app asks Roborock for the vacuum's current IP, checks that the MAC matches, and reconnects. At most once every 10 minutes per vacuum.<br><br>" +
+                "<b>Scenes</b> also update when you tap Refresh or Initialize on a vacuum (at most once every 5 minutes), and after a scene fails to run. <b>Room names</b> only update on the daily read or a Rescan, because Roborock limits how often they can be read."],
+
+        // ---------- Using it ----------
         [id: "rooms", label: "Rooms and scenes", title: "Rooms and scenes", group: "Using it", icon: "pi-th-large",
-            body: "<p>Each vacuum's card on the main page lists its rooms and scenes with their IDs. A green dot marks the room it's cleaning now.</p>" +
-                "<p><b>roomsList</b> on the device shows each room as <i>( Room name: ID )</i>. Use the IDs with <b>Vacuum Rooms</b>, for example <code>16, 17</code>.</p>" +
-                "<p><b>Room names</b> come from your Roborock account and refresh once a day. Signed out, they stay as last known, and rooms still clean by ID.</p>" +
-                "<p><b>scenesList</b> shows your Roborock scenes (the routines you build in the Roborock app) for <b>Vacuum Scene</b> (cloud). Give it the scene's <b>name</b> (for example <code>After Dinner</code>, not case-sensitive) or its <b>ID</b>. A name keeps working if you rebuild the scene, since that gives it a new ID; " +
-                "an ID keeps working if you rename it. Keep scene names unique.</p>" +
-                "<p><b>Added, renamed or deleted a scene?</b> The list catches up by itself:</p>" +
-                "<ul><li><b>Once a day</b>, early in the morning.</li>" +
-                "<li><b>Right away:</b> tap <b>Initialize</b> on the vacuum device. It refreshes that vacuum's scenes, at most once every 5 minutes.</li>" +
-                "<li><b>After a scene fails</b> to run (usually a deleted one), so it drops off the list.</li>" +
-                "<li><b>Rescan</b> on the main page also refreshes scenes, along with rooms.</li></ul>" +
-                "<p>This needs you to be signed in. If you're signed out, the list stays as it was.</p>" +
-                "<p>Renamed a room? It catches up overnight, or tap <b>Rescan vacuums and rooms</b> on the main page to update it now. Roborock limits how often this can run, so the button waits 5 minutes between scans.</p>" +
-                "<p><b>Multi-level homes:</b> room IDs only cover the map the vacuum has loaded. Switch maps in the Roborock app and the room list follows within a few minutes, or tap Rescan to update it now.</p>" +
-                "<p><b>Remapped your home?</b> See After a remap.</p>" +
-                "<p><b>mopMode</b> and <b>mopWaterMode</b> show the vacuum's saved settings. A one-time choice in the Roborock app (like a Deep+ route for one run) isn't saved, so it won't show here. " +
-                "Vacuums with a water flow slider (like the Saros) also show the slider number in <b>mopWaterLevel</b>.</p>"],
+            intro: "Each vacuum's card on the main page lists its rooms and scenes with their IDs.",
+            rows: [
+                [lbl("Clean rooms"), "Vacuum Rooms, with room IDs", "Like <code>16, 17</code>."],
+                [lbl("Run a scene"), "Vacuum Scene, with its name or ID", "Like <code>After Dinner</code>. Capital letters don't matter."],
+                [lbl("Renamed a room"), "Shows up overnight", "Or tap <b>Rescan vacuums and rooms</b> on the main page."],
+                [lbl("Changed a scene"), "Tap Initialize on the vacuum", "Or wait for the overnight update."]
+            ],
+            note: ["warn", "<b>Remapped your home?</b> Room IDs can change. See After a remap before your next clean."],
+            more: "<b>Scenes</b> are the routines you build in the Roborock app. Keep their names unique.<br><br>" +
+                "<b>Scene name or ID?</b> A name keeps working if you rebuild the scene, because that gives it a new ID. An ID keeps working if you rename it.<br><br>" +
+                "<b>On the device:</b> <b>roomsList</b> shows each room as <i>( Room name: ID )</i>, and <b>scenesList</b> shows your scenes. On the card, a green dot marks the room it's cleaning now.<br><br>" +
+                "<b>Update limits:</b> Rescan and scene updates each wait 5 minutes between tries, because Roborock limits them. A scene that fails to run, usually a deleted one, also updates the list.<br><br>" +
+                "<b>Signed out?</b> Names and scenes stay as they were, and rooms still clean by ID.<br><br>" +
+                "<b>More than one floor:</b> room IDs are only for the map the vacuum has loaded. Switch maps in the Roborock app and the list follows within a few minutes, or tap Rescan.<br><br>" +
+                "<b>mopMode</b> and <b>mopWaterMode</b> show the vacuum's saved settings. A one-time choice in the Roborock app, like Deep+ for one run, isn't saved, so it won't show. Vacuums with a water flow slider, like the Saros, also show the number in <b>mopWaterLevel</b>."],
         [id: "remap", label: "After a remap", title: "After you remap your home", group: "Using it", icon: "pi-map",
-            body: "<p>Remapping your home, or splitting and merging rooms, can give rooms new IDs. The integration updates its own list, but it can't change your rules.</p>",
-            checklist: [
-                [title: "1. Rescan", detail: "Tap <b>Rescan vacuums and rooms</b> on the main page. If you don't, the app notices changed room IDs within about 6 hours and shows a banner."],
-                [title: "2. Compare the IDs", detail: "Check the rooms on the vacuum's card against the IDs in your rules."],
-                [title: "3. Update Hubitat", detail: "Fix any rule, button, dashboard or app that uses an old ID. The vacuum device's <b>In Use By</b> list shows where to look."],
-                [title: "4. Test one room", detail: "Run <b>Vacuum Rooms</b> with one ID before your next scheduled clean."]
+            intro: "Remapping, or splitting and merging rooms, can give rooms new IDs. The app updates its own list, but it can't change your rules.",
+            rows: [
+                [num(1), "Tap Rescan vacuums and rooms", "On the main page."],
+                [num(2), "Compare the IDs", "The rooms on the vacuum's card against the ones in your rules."],
+                [num(3), "Fix anything using an old ID", "The vacuum device's <b>In Use By</b> list shows where to look."],
+                [num(4), "Test one room", "Run <b>Vacuum Rooms</b> with one ID before your next scheduled clean."]
             ],
-            warning: "<b>Why it matters:</b> a rule only stores the number. If 16 was Kitchen and is now Bedroom, that rule now cleans the Bedroom. Renaming a room doesn't change its ID, so your rules keep working."],
-        [id: "mission", label: "Finished or recharging", title: "Telling a finished clean from a recharge stop", group: "Using it", icon: "pi-flag",
-            body: "<p>On a big job the vacuum can head back to the dock to recharge, then pick up where it left off. While it charges, <b>state</b> reads <i>charging</i> and <b>switch</b> is off, " +
-                "exactly as after a finished clean. <b>mission</b> tells the two apart:</p>",
-            checklist: [
-                [title: "in progress", detail: "A job is open: cleaning, returning, washing the mop mid-job, or <b>charging to finish the job</b>."],
-                [title: "complete", detail: "No job open. It changes to complete once, when the job actually ends."],
-                [title: "For a \"vacuum done\" rule", detail: "Trigger on <b>mission</b> changing to <i>complete</i>, not on state or switch. To catch a recharge stop, use state <i>charging</i> while mission is <i>in progress</i>."],
-                [title: "Paused and sent to the dock?", detail: "The job stays open, so mission stays <i>in progress</i> until you resume it or cancel it in the Roborock app."]
+            note: ["warn", "A rule only knows the number. If 16 was the Kitchen and is now the Bedroom, that rule cleans the Bedroom."],
+            more: "<b>Forgot to Rescan?</b> The app notices changed room IDs within about 6 hours and shows a banner.<br><br><b>Only renamed a room?</b> Its ID stays the same, so your rules keep working."],
+        [id: "mission", label: "Finished or recharging", title: "Finished, or just recharging?", group: "Using it", icon: "pi-flag",
+            intro: "On a big job the vacuum may stop to charge, then go back out. <b>state</b> and <b>switch</b> look the same either way. <b>mission</b> tells you which it is.",
+            rows: [
+                [pill("in progress", "blue"), "The job isn't done", "Cleaning, returning, washing the mop, or charging so it can finish."],
+                [pill("complete", "green"), "The job is done", "It changes to this once, when the job really ends."]
             ],
-            warning: "<b>Where this comes from:</b> the vacuum reports <code>in_cleaning</code> with its status. A Qrevo MaxV charging partway through a 3-hour job reported <code>state 8</code> (charging) with <code>in_cleaning 1</code> and <code>clean_percent 76</code>; " +
-                "after a finished clean, <code>in_cleaning</code> reads 0. Home Assistant's Roborock library reads the same field. Diagnostics shows it in the raw get_status reply if yours behaves differently."],
-        [id: "tile", label: "Dashboard tile", title: "Showing a vacuum's health on a dashboard", group: "Using it", icon: "pi-desktop",
-            body: "<p>Each vacuum can build a small health card in its <b>tile</b> attribute: status and battery, online or offline, any vacuum or dock error, the current or last clean, " +
-                "and cleaning progress while it runs, or filter and brush life while docked. It's off by default.</p>",
-            checklist: [
-                [title: "1. Turn it on", detail: "Open the vacuum device, turn on <b>Dashboard tile</b> under Preferences and tap <b>Save Preferences</b>. The card appears in a few seconds."],
-                [title: "2. Add a dashboard tile", detail: "On your dashboard, add a tile, pick the vacuum, choose the <b>Attribute</b> template and the <b>tile</b> attribute."],
-                [title: "3. Size it", detail: "A 2 x 2 tile fits the card. Raise the tile's height if your vacuum's name wraps."],
-                [title: "4. Keep the name short", detail: "Dashboards cut a tile off at 1,024 characters, and the card uses most of that. Keep the vacuum's device name to <b>40 characters or fewer</b>. A longer name can leave the card blank or broken; the logs warn when it goes over."]
+            note: ["info", "<b>For a \"vacuum done\" rule:</b> trigger on <b>mission</b> changing to <i>complete</i>, not on state or switch."],
+            more: "<b>To catch a recharge stop:</b> state is <i>charging</i> while mission is <i>in progress</i>.<br><br>" +
+                "<b>Paused it and sent it to the dock?</b> The job stays open, so mission stays <i>in progress</i> until you resume it, or cancel it in the Roborock app.<br><br>" +
+                "<b>Where this comes from:</b> the vacuum reports <code>in_cleaning</code> with its status, and it goes to 0 after a finished clean. Home Assistant's Roborock library reads the same field. " +
+                "If yours acts differently, Diagnostics shows it in the raw get_status reply."],
+        [id: "errors", label: "Errors and alerts", title: "Using errors in rules", group: "Using it", icon: "pi-exclamation-triangle",
+            rows: [
+                [lbl("error"), "What's wrong with the vacuum", "In Roborock's own words, like <i>robot trapped</i> or <i>main brush jammed</i>."],
+                [lbl("dockError"), "What's wrong with the dock", "Works the same way."],
+                [pill("no error", "green"), "All is well", "Both show this when there's nothing wrong."]
             ],
-            warning: "The card updates at most once a minute, so a change can take up to a minute to show. Turning Dashboard tile off removes the attribute."],
+            note: ["info", "<b>For alerts:</b> trigger when <b>error</b> changes and isn't <i>no error</i>, and put the error text in the message. That catches every problem, even ones you didn't plan for."],
+            more: "<b>The words may not be the cause.</b> The vacuum reports what its sensors see. A trapped vacuum with something against its intake can say <i>filter blocked or wet</i> when the filter is fine.<br><br>" +
+                "<b>Shows a number, like error 47?</b> The integration doesn't know that code yet. Post it in the forum thread so it can be added."],
+        [id: "tile", label: "Dashboard tile", title: "A vacuum card on your dashboard", group: "Using it", icon: "pi-desktop",
+            intro: "Shows status, battery, errors, and the current or last clean. It's off by default.",
+            rows: [
+                [num(1), "Turn on Dashboard tile", "In the vacuum device's Preferences, then tap <b>Save Preferences</b>."],
+                [num(2), "Add a tile to your dashboard", "Pick the vacuum, the <b>Attribute</b> template, and <b>tile</b>."],
+                [num(3), "Make it 2 x 2", "Make it taller if the vacuum's name wraps."]
+            ],
+            note: ["warn", "Keep the vacuum's device name to 40 characters or fewer. A longer one can leave the card blank or broken."],
+            more: "<b>Why the limit?</b> Dashboards cut a tile off at 1,024 characters, and the card uses most of that. The logs warn when it goes over.<br><br>" +
+                "<b>Updates:</b> at most once a minute, so a change can take that long to show.<br><br>" +
+                "<b>Also on the card:</b> online or offline, cleaning progress while it runs, and filter and brush life while docked.<br><br>" +
+                "<b>Turning it off</b> removes the tile attribute."],
         [id: "buttons", label: "Buttons", title: "One-tap buttons for your own actions", group: "Using it", icon: "pi-bolt",
-            body: "<p>Each vacuum is also a button device, so you can set up one-tap actions like <b>Clean Kitchen and Dining</b> or <b>run my After Dinner scene</b>. " +
-                "Pushing a button only sends a <b>pushed</b> event with its number. Your rules decide what the vacuum does.</p>",
-            checklist: [
-                [title: "1. Set how many", detail: "Open the vacuum device, set <b>Set Number of Buttons</b> under Preferences and tap <b>Save Preferences</b>."],
-                [title: "2. Make the rules", detail: "In <b>Button Controller</b> (or Rule Machine), pick the vacuum as the button device and add an action per button, for example button 1 pushed: <b>Vacuum Rooms</b> 16, 17; button 2 pushed: <b>Vacuum Scene</b> with your scene's name or ID from scenesList."],
-                [title: "3. Add dashboard tiles", detail: "On your dashboard, add a tile for the vacuum with the <b>Button</b> template and the button number. Tapping it runs that button's rule."],
-                [title: "Not using buttons?", detail: "Leave it at 1. Nothing happens unless a rule listens for it."]
-            ]],
-        [id: "execute", label: "Execute (advanced)", title: "Sending a raw command with Execute", group: "Using it", icon: "pi-code",
-            body: "<p><b>Execute</b> sends a Roborock command straight to the vacuum. Type the command, and any parameters as JSON (a list like [104] or an object like {\"lock_status\":0}; leave blank if none). " +
-                "It also works from a Rule Machine custom action, for example to set fan power before a room clean.</p>",
-            checklist: [
-                [title: "find_me", detail: "No parameters. The vacuum announces itself."],
-                [title: "set_custom_mode", detail: "Fan power: [101] Quiet, [102] Balanced, [103] Turbo, [104] Max, [105] Off (mop only), [106] Custom, [108] Max+, [110] Smart. Not every model has every level."],
-                [title: "set_mop_mode", detail: "Mop route: [300] Standard, [301] Deep, [302] Custom, [303] Deep+, [304] Fast, [306] Smart."],
-                [title: "set_water_box_custom_mode", detail: "Water flow on older models: [200] Off, [201] Low, [202] Medium, [203] High. Slider models like the Saros use other values, so read yours first with get_water_box_custom_mode."],
-                [title: "app_start_collect_dust / app_stop_collect_dust", detail: "No parameters. Empty the dust bin while docked, or stop. Same as Dock Control."],
-                [title: "app_start_wash / app_stop_wash", detail: "No parameters. Wash the mop while docked, or stop. Same as Dock Control."],
-                [title: "app_set_dryer_setting", detail: "Mop dryer time in seconds, for example {\"status\":1,\"on\":{\"dry_time\":10800}} for 3 hours. Read the current setting with app_get_dryer_setting."],
-                [title: "set_child_lock_status", detail: "{\"lock_status\":1} locks the buttons on the vacuum, {\"lock_status\":0} unlocks."],
-                [title: "change_sound_volume", detail: "Voice volume 0 to 100, for example [60]. test_sound_volume plays a sample."],
-                [title: "Read-only (no parameters)", detail: "get_clean_summary, get_custom_mode, get_mop_mode, get_water_box_custom_mode, get_child_lock_status, get_sound_volume, get_dnd_timer, get_multi_maps_list. With Log level on Normal, the reply shows in the logs. get_status, get_consumable and get_room_mapping update the device instead; Diagnostics shows them raw."]
+            intro: "Set up buttons like <b>Clean Kitchen and Dining</b>. The button only says it was pushed. Your rule decides what the vacuum does.",
+            rows: [
+                [num(1), "Set how many buttons", "<b>Set Number of Buttons</b> in the vacuum device's Preferences, then tap <b>Save Preferences</b>."],
+                [num(2), "Make a rule for each one", "In <b>Button Controller</b> or Rule Machine. Like button 1 pushed: <b>Vacuum Rooms</b> 16, 17."],
+                [num(3), "Add dashboard tiles", "Use the <b>Button</b> template and the button number."]
             ],
-            warning: "Nothing is checked before sending. A wrong command or parameter is rejected by the vacuum and the reason shows in the logs. Read a setting with its get_ command before changing it. Commands come from python-roborock (Home Assistant); not every model supports every one."],
+            note: ["ok", "Not using buttons? Leave it at 1. Nothing happens unless a rule listens for it."],
+            more: "A button can run a scene too. Use <b>Vacuum Scene</b> with the scene's name or ID from scenesList."],
+        [id: "execute", label: "Execute (advanced)", title: "Sending a raw command with Execute", group: "Using it", icon: "pi-code",
+            intro: "Sends a Roborock command straight to the vacuum. It also works from a Rule Machine custom action, like setting fan power before a room clean.",
+            rows: [
+                [lbl("find_me"), "The vacuum speaks up", "Leave parameters blank."],
+                [lbl("set_custom_mode"), "Fan power", "[101] Quiet, [102] Balanced, [103] Turbo, [104] Max, [105] Off (mop only), [106] Custom, [108] Max+, [110] Smart"],
+                [lbl("set_mop_mode"), "Mop route", "[300] Standard, [301] Deep, [302] Custom, [303] Deep+, [304] Fast, [306] Smart"],
+                [lbl("set_water_box_custom_mode"), "Water flow, older models", "[200] Off, [201] Low, [202] Medium, [203] High"],
+                [lbl("change_sound_volume"), "Voice volume", "0 to 100, like [60]. <b>test_sound_volume</b> plays a sample."],
+                [lbl("set_child_lock_status"), "Lock the buttons on the vacuum", "{\"lock_status\":1} locks, {\"lock_status\":0} unlocks"],
+                [lbl("app_set_dryer_setting"), "Mop dryer time, in seconds", "{\"status\":1,\"on\":{\"dry_time\":10800}} is 3 hours"]
+            ],
+            note: ["warn", "Nothing is checked before it's sent. Read a setting with its <b>get_</b> command before you change it."],
+            more: "<b>Parameters</b> are JSON: a list like [104], or an object like {\"lock_status\":0}. Not every model has every command or level. If the vacuum refuses one, the logs say why.<br><br>" +
+                "<b>Slider models like the Saros</b> use other water flow values. Read yours first with get_water_box_custom_mode.<br><br>" +
+                "<b>Same as Dock Control</b> (no parameters, while docked): app_start_collect_dust and app_stop_collect_dust empty the bin. app_start_wash and app_stop_wash wash the mop.<br><br>" +
+                "<b>Read only</b> (no parameters, the reply shows in the logs at Normal): get_clean_summary, get_custom_mode, get_mop_mode, get_water_box_custom_mode, get_child_lock_status, get_sound_volume, get_dnd_timer, get_multi_maps_list and app_get_dryer_setting.<br><br>" +
+                "<b>get_status, get_consumable and get_room_mapping</b> update the device instead. Diagnostics shows them raw.<br><br>" +
+                "The commands come from python-roborock, the library Home Assistant uses."],
         [id: "moving", label: "Moving from bloodtick", title: "Moving from bloodtick's driver", group: "Using it", icon: "pi-arrow-right-arrow-left",
-            body: "<p>Attributes match bloodtick's driver, apart from <b>roomsList</b> and <b>scenesList</b>. Commands take the same values but have new names, so rules need re-pointing. Hubitat's <b>Swap Device</b> doesn't list app devices, so move them by hand:</p>",
-            checklist: [
-                [title: "1. Add the vacuum here first", detail: "Both drivers can run side by side while you move rules over."],
-                [title: "2. Open the old device", detail: "Its <b>In Use By</b> list (bottom of the device page) shows every rule, dashboard and app that uses it."],
-                [title: "3. Re-point each one", detail: "Pick the new device. appClean, appDock, appPause and appRoomResume become <b>Vacuum Control</b> (Start, Dock, Pause, Resume); appRoomClean is <b>Vacuum Rooms</b>; appScene is <b>Vacuum Scene</b>."],
-                [title: "4. Dashboard tiles", detail: "An xxTile health card on the old device is <b>tile</b> here (see Dashboard tile)."],
-                [title: "5. Remove the old device", detail: "Once its In Use By list is empty."]
-            ]],
+            intro: "Both drivers can run side by side, so you can move your rules over a few at a time.",
+            rows: [
+                [num(1), "Add the vacuum here first", "Leave the old device alone for now."],
+                [num(2), "Open the old device", "<b>In Use By</b>, at the bottom, lists every rule, dashboard and app that uses it."],
+                [num(3), "Change each one to the new device", "The command names are different. See the list under More detail."],
+                [num(4), "Remove the old device", "Once its In Use By list is empty."]
+            ],
+            note: ["info", "Hubitat's <b>Swap Device</b> doesn't list devices made by an app, so this has to be done by hand."],
+            more: "<b>Old name, new name</b><br>&bull; appClean, appDock, appPause, appRoomResume: <b>Vacuum Control</b> (Start, Dock, Pause, Resume)<br>&bull; appRoomClean: <b>Vacuum Rooms</b><br>&bull; appScene: <b>Vacuum Scene</b><br>&bull; xxTile health card: <b>tile</b> (see Dashboard tile)<br><br>" +
+                "The commands take the same values as before. Attributes match too, except <b>roomsList</b> and <b>scenesList</b>."],
+
+        // ---------- Troubleshooting ----------
         [id: "offline", label: "Stays offline", title: "When a vacuum stays offline", group: "Troubleshooting", icon: "pi-wifi",
-            body: "<p>The driver retries on its own, and if you're signed in the app checks Roborock's cloud in case the IP changed.</p>",
-            checklist: [
-                [title: "Check the IP", detail: "In the app, against your router or the Roborock app (Device info)."],
-                [title: "Open the Roborock app", detail: "If the vacuum is powered and on Wi-Fi but stays offline, check the Roborock app is still signed in. An expired app session can cut off local access."],
-                [title: "Bought for the China market?", detail: "Units made for China and used elsewhere may refuse local status (error -10002 in the logs)."],
-                [title: "Too many requests", detail: "If Rescan or sign-in says Roborock had too many requests (9002), wait an hour. Local control keeps working."]
-            ]],
+            intro: "The driver keeps trying on its own. If it doesn't come back, check these in order.",
+            rows: [
+                [num(1), "The vacuum", "On, and connected to Wi-Fi."],
+                [num(2), "The IP address", "In this app, against your router or the Roborock app (Device info)."],
+                [num(3), "The Roborock app", "Make sure it's still signed in. An expired sign-in there can cut off local access."]
+            ],
+            note: ["info", "If you're signed in here, the app also asks Roborock's cloud whether the IP changed."],
+            more: "<b>Error -10002 in the logs:</b> vacuums made for China may refuse local status when used elsewhere.<br><br>" +
+                "<b>Too many requests (9002)</b> on Rescan or sign-in: wait an hour. Local control keeps working."],
         [id: "diag", label: "Diagnostics", title: "Sending a diagnostics report", group: "Troubleshooting", icon: "pi-file",
-            body: "<p>Only needed when you're asking for help. It doesn't change anything on the vacuum.</p>" +
-                "<p>Tap <b>Diagnostics</b> on the vacuum device. One block appears in the logs from <b>DIAGNOSTICS</b> to <b>END</b> with your model, firmware, protocol and the raw status from the vacuum. Copy all of it into your forum post. It never includes your vacuum's local key.</p>" +
-                "<p>For a problem, set Log level to <b>Full</b> (stays on for 30 minutes), repeat it, and send those lines too.</p>"]
+            intro: "Only needed when you're asking for help.",
+            rows: [
+                [num(1), "Tap Diagnostics", "On the vacuum device."],
+                [num(2), "Open Logs", "Find the block that runs from <b>DIAGNOSTICS</b> to <b>END</b>."],
+                [num(3), "Copy all of it into your forum post", "The whole block, not just part of it."]
+            ],
+            note: ["ok", "It never includes your vacuum's local key, and nothing on the vacuum changes."],
+            more: "<b>Reporting a problem?</b> Set Log level to <b>Full</b> (it stays on for 30 minutes), make it happen again, and send those lines too.<br><br>" +
+                "<b>What's in it:</b> your model, firmware, protocol and the raw status from the vacuum."]
     ]
 }
 
@@ -1037,21 +1087,20 @@ private String tipsScrollScript(boolean picked) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -1069,6 +1118,22 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   .form:has(> .app-tips-index) + fieldset,

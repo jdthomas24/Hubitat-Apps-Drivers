@@ -61,6 +61,7 @@
       (state.mapFlags); new IDs alone don't. An unknown floor asks get_multi_maps_list once: an earlier map missing
       from it means a remap, not another floor. The list is read after get_status, so its floor is known: every 6 h, on
       connect, on a floor change and on Rescan (readRooms). An old name is kept only for the same Roborock room.
+     -1.1.7: version bump only (tips redesign is in the app).
 */
 
 import groovy.transform.Field
@@ -69,7 +70,7 @@ import java.security.MessageDigest
 import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 
-@Field static final String VERSION = "1.1.6"
+@Field static final String VERSION = "1.1.7"
 @Field static final int GRACE_SEC = 90
 @Field static final int PORT = 58867
 @Field static final String SALT = 'TXdfu$jyZ#TZHsg4'
