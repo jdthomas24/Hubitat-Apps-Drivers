@@ -1,3 +1,25 @@
+**Release: Battery Monitor 2.0 v2.8.9**
+Battery Monitor now knows when you've disabled a device in Hubitat, the same as Device Health Monitor 1.8.4.
+
+**Problem:**
+- A device you disabled on purpose, like holiday lights or something waiting on a repair, ended up as Stale under **Needs attention**.
+
+**The Fix:**
+- **New label.** It now says **Disabled in Hubitat** instead of Stale, on every page, in the web portal and in messages.
+- **New setting.** Turn off **Monitor disabled devices** in **Settings, General** to leave them alone. They stay in your list with their last battery level, but aren't counted as issues or put in messages.
+- **Better drain numbers.** The time a device is disabled no longer counts toward its drain.
+- **Banner.** The counts now have colors. If you have disabled devices, it shows how many and where the setting is.
+- **Scan interval & dates** is now called **General**. Nothing in it moved.
+
+**Action needed:**
+Update through HPM. No Done needed.
+
+Disabled devices are still monitored unless you change it, and can still show **Low** or **Dead**. If you don't want them under **Needs attention**, turn off **Monitor disabled devices** in **Settings, General**.
+
+Thanks to [@John_Land](https://community.hubitat.com/u/john_land) for the suggestion.
+
+---
+
 **Release: Battery Monitor 2.0 v2.8.8**
 The tips are easier to read.
 

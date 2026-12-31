@@ -1,6 +1,6 @@
 # Battery Monitor 2.0 for Hubitat
 
-> **Status: v2.8.8.** Tracks battery levels, drain and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
+> **Status: v2.8.9.** Tracks battery levels, drain and replacements for the devices you pick, with Li-ion cliff-drop alerts and an optional web portal. Companion to [Device Health Monitor](../Device%20Health%20Monitor), which watches connectivity.
 
 ## What it does
 
@@ -26,7 +26,7 @@ then Save.
 1. Apps → **Add User App** → **Battery Monitor 2.0**.
 2. Open **Monitored devices** and pick your battery devices.
 3. Tap **Done**. That's required before the reports fill in.
-4. Optional: set up **Notifications**, **Scan interval & dates** (scan timing, date format and 12/24-hour clock), **Auto-detection**, and battery types under **Device management**.
+4. Optional: set up **Notifications**, **General** (scan timing, date format and 12/24-hour clock), **Auto-detection**, and battery types under **Device management**.
 
 New devices take about a week. Drain shows **Learning** until it has 5 readings over 5 days (7 for locks, smoke and CO detectors). A replacement battery starts from the last battery's drain instead, so drain shows right away as long as the old battery was tracked for at least a week. It says **From last battery** under it until the new battery has about a week of its own readings.
 
@@ -47,7 +47,8 @@ New devices take about a week. Drain shows **Learning** until it has 5 readings 
 
 - **Drain** is the average pace since the battery was replaced or last stepped down, so batteries that report in steps (1%, or 10% chunks) don't read as fast drain. If the level keeps setting new lows over several days, the faster recent pace takes over.
 - **Time left** is the current level divided by drain, up to 365 days.
-- **Stale** means no activity past the stale threshold (default 24 hours, under Scan interval & dates).
+- **Stale** means no activity past the stale threshold (default 24 hours, under Settings, General).
+- **Disabled in Hubitat** means you turned the device off with Hubitat's own Disable control. To leave those devices out of issues and messages, turn off **Monitor disabled devices** under Settings, General.
 - Smoke and CO detectors often show **<0.01%/day**. That's normal.
 
 ## Replacements

@@ -1,6 +1,6 @@
 /**
  * Battery Monitor 2.0
- * Version: 2.8.8
+ * Version: 2.8.9
  *
  * Tracks battery levels, drain, health, and replacements for selected devices.
  * Scans on a recurring schedule plus each device's own battery events. Health uses
@@ -8,6 +8,9 @@
  * and reacts faster to recent readings. Replacements are auto-detected from a confirmed upward jump.
  * Optional OAuth web portal serves a live dashboard.
  *
+ * v2.8.9 -- Devices disabled in Hubitat are labeled as that, not Stale. "Monitor disabled devices" (General, on by
+ *    default) turned off leaves them out of issues and messages. Their frozen level is not read as a sample; one
+ *    enabled again keeps its drain and measures from there. Banner counts are colored. Scan interval & dates is now General.
  * v2.8.8 -- Tips redesigned: the app's own colored labels beside short explanations, one highlighted takeaway
  *    per topic, and the fine print folded under More detail. No changes to monitoring.
  * v2.8.7 -- A detected battery change shows in the history right away (on top, tagged) instead of after it is
@@ -60,12 +63,12 @@ definition(
     importUrl: "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/refs/heads/main/Battery%20Monitor%202.0/BatteryMonitor2.0.groovy",
     iconUrl: "",
     iconX2Url: "",
-    version: "2.8.8",
+    version: "2.8.9",
     doNotFocus: true,
     oauth: true
 )
 
-@Field static final String APP_VERSION = "2.8.8"
+@Field static final String APP_VERSION = "2.8.9"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-battery-monitor-2-0/162329"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -124,6 +127,8 @@ def updated() {
         state.cliffRecent?.remove(removedId)
         state.cliffEpisode?.remove(removedId)
         state.cliffTypeSeen?.remove(removedId)
+        state.disabledAt?.remove(removedId)
+        state.enabledAt?.remove(removedId)
         if (debugMode) log.debug "Cleaned up removed device: ${removedId}"
     }
 
@@ -248,6 +253,47 @@ def isIgnored(device) {
     if (!device) return false
     def ignoredIds = (settings?.ignoredDevices?.collect { it as String }) ?: []
     return ignoredIds.contains(device.id as String)
+}
+
+// ============================================================
+// ===================== DISABLED IN HUBITAT =================
+// ============================================================
+/** Disabled with Hubitat's own Disable control. */
+private boolean isHubDisabled(device) {
+    try { return device.isDisabled() == true } catch (e) { return false }
+}
+
+private boolean monitorDisabled() { settings?.monitorDisabled != false }
+
+/** Disabled in Hubitat, and set to be left alone. */
+private boolean isNotMonitored(device) { !monitorDisabled() && isHubDisabled(device) }
+
+/** Disabled long enough that it would have been stale. */
+private boolean isDisabledIssue(device) { monitorDisabled() && isHubDisabled(device) && isQuietTooLong(device) }
+
+private void markDisabled(device) {
+    def dm = state.disabledAt ?: [:]
+    if (dm.containsKey(device.id as String)) return
+    dm[device.id as String] = now()
+    state.disabledAt = dm
+}
+
+/** Enabled again: the learned drain stays, but the time off isn't measured. */
+private void resumeIfEnabled(device, Map data, level) {
+    def key = device.id as String
+    if (!state.disabledAt?.containsKey(key)) return
+    long off = now() - (state.disabledAt[key] as Long)
+    def dm = state.disabledAt
+    dm.remove(key)
+    state.disabledAt = dm
+    def em = state.enabledAt ?: [:]
+    em[key] = now()
+    state.enabledAt = em
+    if (off < DAY_MS) return
+    data.lastDate = now()
+    data.resumed  = true
+    setAnchor(data, (data.lastLevel != null ? data.lastLevel : level) as Integer, false)
+    logInfo "Battery Monitor: ${device.displayName} was enabled in Hubitat, drain is measured from here"
 }
 
 // ============================================================
@@ -498,7 +544,7 @@ def mainPage() {
                  description: portalOn ? stOn() : "${stOff()} · needs OAuth",
                  width: 12, style: "margin:0;")
             href(name: "toGeneral", page: "generalPage",
-                 title: "<i class='fa-solid fa-clock' aria-hidden='true'></i>Scan interval & dates",
+                 title: "<i class='fa-solid fa-gear' aria-hidden='true'></i>General",
                  description: "${scanLabel.capitalize()} · stale after ${settings?.staleThresholdHours ?: 24}h · ${fmtDate(new Date())}",
                  width: 12, style: "margin:0;")
             href(name: "toAppName", page: "appNamePage",
@@ -637,7 +683,7 @@ def appNamePage() {
 }
 
 def generalPage() {
-    dynamicPage(name: "generalPage", title: "Scan Interval & Dates", install: false) {
+    dynamicPage(name: "generalPage", title: "General", install: false) {
         section {
             paragraph rawHtml: true, bmPageCss()
             input "scanInterval", "enum",
@@ -649,6 +695,12 @@ def generalPage() {
                   title: "Mark devices stale after (hours without activity)",
                   description: "Default 24. Used by the summary, banner, and notifications.",
                   defaultValue: 24, required: false
+        }
+        int disN = (autoDevices ?: []).count { !isIgnored(it) && isHubDisabled(it) }
+        section("<b>Disabled devices</b> ${bmPill(disN ? "${disN} disabled in Hubitat" : 'None right now', disN ? 'violet' : 'gray')}") {
+            input "monitorDisabled", "bool", title: "Monitor disabled devices", defaultValue: true, submitOnChange: true
+            paragraph rawHtml: true, "<div class='bm-hint'>For devices you've disabled in Hubitat. Turned off, they stay in the list, but aren't counted as issues or put in messages. " +
+                "They're monitored again when you enable them.</div>"
         }
         section("<b>Dates and times</b>") {
             input "dateFormat", "enum", title: "Date format",
@@ -701,6 +753,7 @@ def scanAllDevices() {
     devList.each { device ->
         try {
             app.updateSetting("deviceName_${device.id}", [value: device.displayName, type: "string"])
+            if (isHubDisabled(device)) { markDisabled(device); return }
             def level = device.currentValue("battery")?.toInteger()
             if (level != null) {
                 updateBattery(device, level)
@@ -764,7 +817,7 @@ def scheduledSummary() {
         return false
     }
 
-    def devList = (autoDevices ?: []).findAll { it?.currentValue("battery") != null && !isIgnored(it) }
+    def devList = (autoDevices ?: []).findAll { it?.currentValue("battery") != null && !isIgnored(it) && !isNotMonitored(it) }
     if (!devList) return false
 
     def categories = [
@@ -823,6 +876,8 @@ def scheduledSummary() {
         [device: it, name: it.displayName, inactiveStr: inactiveStr]
     }
 
+    def disabledList = (notifyStale != null ? notifyStale : true) ? devList.findAll { isDisabledIssue(it) } : []
+
     categories.each { cat, data ->
         if (data.enabled) {
             if (data.list) {
@@ -864,6 +919,11 @@ def scheduledSummary() {
         }
     }
 
+    if (disabledList) {
+        body += "\n🟣 Disabled in Hubitat:\n"
+        disabledList.each { body += "• ${it.displayName.trim()}\n" }
+    }
+
     if (deadBatteryList) {
         body += "\n🪫 Dead Batteries:\n"
         deadBatteryList.each { dev ->
@@ -880,7 +940,7 @@ def scheduledSummary() {
         def hasContent = categories.any { cat, data -> data.enabled && data.list } ||
             ((notifyHighDrain != null ? notifyHighDrain : true) && highDrainList) ||
             ((notifyStale != null ? notifyStale : true) && staleDevices) ||
-            deadBatteryList
+            disabledList || deadBatteryList
         if (!hasContent) return false
     }
 
@@ -943,9 +1003,12 @@ def updateBattery(device, level) {
         data = state.history[device.id]
     }
 
+    resumeIfEnabled(device, data, level)
+    boolean firstBack = data.resumed && level != data.lastLevel   // first new level after being disabled
+
     // Cliff check runs first on the raw previous->new delta, ahead of dead-battery,
     // EWMA, and replacement logic
-    checkCliffDrop(device, data.lastLevel, level)
+    checkCliffDrop(device, firstBack ? null : data.lastLevel, level)
 
     if (level <= 1) {
         data.zeroCount = (data.zeroCount ?: 0) + 1
@@ -971,6 +1034,7 @@ def updateBattery(device, level) {
     }
 
     detectReplacement(device, level, data.lastLevel)
+    if (firstBack) { data.lastDate = now(); data.remove("resumed") }
 
     def replacedAt = data.replacedTime ?: now()
     if (data.justReplaced && (now() - safeTime(replacedAt)) > 1000 * 60 * 60 * 24) {
@@ -1418,9 +1482,17 @@ def getCatalogBatteryInfo(device) {
     return info
 }
 
-def isStale(device) {
+def isStale(device) { !isHubDisabled(device) && isQuietTooLong(device) }
+
+private boolean isQuietTooLong(device) {
     def lastActivity = getLastActivityTime(device)
     if (!lastActivity) return false
+    def key = device.id as String
+    if (!isHubDisabled(device)) {
+        if (state.disabledAt?.containsKey(key)) return false   // enabled since the last scan
+        def back = state.enabledAt?.get(key)
+        if (back && (back as Long) > (lastActivity as Long)) lastActivity = back as Long
+    }
     def threshold = (settings?.staleThresholdHours != null && settings.staleThresholdHours > 0) ? settings.staleThresholdHours : 24
     def diffHours = (now() - lastActivity) / (1000 * 60 * 60)
     return diffHours >= threshold
@@ -1670,6 +1742,8 @@ private String portalCss() {
   .bm-dark .bm-t-amber { background: #3b2a12; color: #fbbf24; }
   .bm-dark .bm-t-gray  { background: #262626; color: #a3a3a3; }
   .bm-dark .bm-t-blue  { background: #172554; color: #93c5fd; }
+  .bm-dark .bm-t-violet { background: #2a1f47; color: #b79cf8; }
+  .bm-dark .bm-c-violet { color: #b79cf8; }
   .bm-dark .bm-c-red   { color: #f87171; }
   .bm-dark .bm-c-amber { color: #fbbf24; }
   .bm-dark .bm-c-green { color: #4ade80; }
@@ -1709,6 +1783,7 @@ def summaryPage() {
         section("<b>📖 Legend</b>", hideable: true, hidden: true) {
             paragraph "<div class='p-message p-message-info app-message' style='font-size:13px;'>" +
                       "<b>Battery</b>: green over 70% &nbsp;·&nbsp; orange 26 to 70% &nbsp;·&nbsp; red 25% or less. <b>Dead</b> = confirmed dead, replace now.<br><br>" +
+                      "<b>Disabled in Hubitat</b> = you turned the device off with Hubitat's own Disable control. The level is its last reading.<br><br>" +
                       "<b>Drain</b>: Normal = nothing to do &nbsp;·&nbsp; High = draining faster than it should, take a look &nbsp;·&nbsp; Learning = needs about a week of data. " +
                       "<b>⚠ Draining faster lately</b> = it was fine before, something changed.<br><br>" +
                       "<b>&lt;0.01%/day</b> = very slow drain, normal for smoke and CO detectors.<br><br>" +
@@ -1727,7 +1802,8 @@ private List buildSummaryRows() {
     def trendRank  = ["Stable": 1, "Moderate": 2, "Heavy Drain": 3]
     return devList.collect { device ->
         def r = [dev: device, name: device.displayName ?: "Unknown Device", dead: false, level: 0,
-                 h: "Pending", drain: 0.3, est: null, actMs: 0, stale: false, low: false, highDrain: false]
+                 h: "Pending", drain: 0.3, est: null, actMs: 0, stale: false, low: false, highDrain: false,
+                 disabled: false, skipped: false, disIssue: false]
         try {
             r.dead      = isBatteryDead(device)
             r.level     = device.currentValue("battery") != null ? device.currentValue("battery").toInteger() : 0
@@ -1738,6 +1814,10 @@ private List buildSummaryRows() {
             r.stale     = isStale(device)
             r.low       = !r.dead && r.level <= 25
             r.highDrain = !r.dead && (r.h == "Poor" || r.h == "Fair") && r.drain > 1.5
+            r.disabled  = isHubDisabled(device)
+            r.skipped   = isNotMonitored(device)
+            r.disIssue  = isDisabledIssue(device)
+            if (r.skipped) { r.dead = false; r.low = false; r.highDrain = false }
             r.type      = getCatalogBatteryInfo(device)
             r.replaced  = state.history?.get(device.id)?.justReplaced == true
             def trend   = state.trend?.get(device.id) ?: "Stable"
@@ -1785,7 +1865,7 @@ private String fmtDrain(d) {
 }
 
 private String bmPill(String text, String tone) {
-    def t = tone in ["red", "green", "amber", "gray", "blue"] ? tone : "gray"
+    def t = tone in ["red", "green", "amber", "gray", "blue", "violet"] ? tone : "gray"
     "<span class='bm-pill bm-t-${t}'>${text}</span>"
 }
 
@@ -1797,6 +1877,10 @@ private String bmToneCss() {
   .bm-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
   .bm-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
   .bm-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .bm-t-violet { background: rgba(139,92,246,.16); color: #8b5cf6; color: color-mix(in srgb, #8b5cf6 75%, var(--text-color, #1f2937)); }
+  .bm-c-violet { color: #8b5cf6; color: color-mix(in srgb, #8b5cf6 75%, var(--text-color, #1f2937)); }
+  .bm-c-blue  { color: var(--hubitat-link-color, #1a56c4); }
+  .bm-c-gray  { color: var(--text-color-secondary, #4b5563); }
   .bm-c-red   { color: var(--hubitat-validation-color, #b42318); }
   .bm-c-amber { color: var(--hubitat-warning-color, #9a5b00); }
   .bm-c-green { color: var(--hubitat-success-color, #1e7b34); }
@@ -1879,7 +1963,7 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
 """
 
     // ---------- Needs attention ----------
-    def attention = rows.findAll { it.dead || it.low || it.highDrain || it.stale }.sort { a, b ->
+    def attention = rows.findAll { it.dead || it.low || it.highDrain || it.stale || it.disIssue }.sort { a, b ->
         def pa = a.dead ? 0 : a.low ? 1 : a.highDrain ? 2 : 3
         def pb = b.dead ? 0 : b.low ? 1 : b.highDrain ? 2 : 3
         pa != pb ? pa <=> pb : a.level <=> b.level
@@ -1910,6 +1994,7 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
             def icon = r.dead ? "fa-solid fa-battery-empty bm-c-red' style='" :
                        r.low  ? "fa-solid fa-battery-quarter bm-c-red' style='" :
                        r.highDrain ? "fa-solid fa-arrow-trend-down bm-c-amber' style='" :
+                       r.disIssue ? "fa-solid fa-ban bm-c-violet' style='" :
                        "fa-regular fa-clock bm-c-amber' style='"
             def sub = []
             if (r.type) sub << bmEsc(r.type)
@@ -1921,6 +2006,7 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
             if (r.low)       pills += bmPill("Low", "red")
             if (r.highDrain) pills += bmPill("High drain", "amber")
             if (r.stale)     pills += bmPill("Stale", "amber")
+            if (r.disabled)  pills += bmPill("Disabled in Hubitat", "violet")
             sb << "<div class='bm-item'><i class='${icon} font-size:16px;width:18px;text-align:center;' aria-hidden='true'></i>" +
                   "<div class='bm-item-main'>${nameLink(r)} <span class='bm-sub'>&nbsp;${sub.join(' · ')}</span></div>" +
                   "<div style='white-space:nowrap;'>${pills}</div></div>"
@@ -1950,16 +2036,18 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
         if (r.low) flags << "low"
         if (r.highDrain) flags << "drain"
         if (r.stale) flags << "stale"
+        if (r.disIssue) flags << "disabled"
 
         def meta = ""
         if (r.type) meta += bmPill(bmEsc(r.type), "gray")
         if (r.replaced) meta += bmPill("✓ Replaced", "blue")
+        if (r.disabled) meta += bmPill("Disabled in Hubitat", "violet")
         if (r.confirming) meta += confirmTag()
         def nameCell = "${nameLink(r)}${meta}"
 
-        def barColor = r.level > 70 ? "#22a045" : r.level > 25 ? "#e08a00" : "#d93025"
+        def barColor = r.skipped ? "#9ca3af" : r.level > 70 ? "#22a045" : r.level > 25 ? "#e08a00" : "#d93025"
         def battCell = "<span class='bm-bar'><span style='width:${Math.max(0, Math.min(100, r.level))}%;background:${barColor};'></span></span>" +
-            "<span class='${r.dead || r.level <= 25 ? "bm-c-red" : r.level <= 70 ? "bm-c-amber" : "bm-c-green"}'>${r.level}%</span>"
+            "<span class='${r.skipped ? "bm-muted" : r.dead || r.level <= 25 ? "bm-c-red" : r.level <= 70 ? "bm-c-amber" : "bm-c-green"}'>${r.level}%</span>"
 
         def word      = r.dead ? "Dead" : r.h == "Pending" ? "Learning" : r.highDrain ? "High" : "Normal"
         def drainCell = bmPill(word, drainTone(word))
@@ -1967,7 +2055,8 @@ private String summaryHtml(List rows, String hubIp, boolean portal = false) {
         if (r.pendingNote) drainCell += "<div class='bm-note'>${r.pendingNote}</div>"
         if (r.seedNote) drainCell += "<div class='bm-note bm-muted'>From last battery</div>"
         if (r.faster) drainCell += "<div class='bm-note bm-c-amber'>⚠ Draining faster lately</div>"
-        def leftCell  = r.dead ? "" : r.est != null ? timeLeftText(r.est as Integer) : "<span class='bm-muted'>Not yet</span>"
+        if (r.skipped) drainCell = "<span class='bm-muted'>Not monitored</span>"
+        def leftCell  = r.skipped || r.dead ? "" : r.est != null ? timeLeftText(r.est as Integer) : "<span class='bm-muted'>Not yet</span>"
 
         def seenCell = seenText(r) + (r.stale ? bmPill("Stale", "amber") : "")
 
@@ -2111,10 +2200,12 @@ private void markRestored(device) {
     state.replacements = state.replacements.sort { a, b -> replacementTime(b) <=> replacementTime(a) }.take(100)
 }
 
-/** Red = dead/low, amber = high drain/stale, green = fine. */
+/** Red = dead/low, amber = high drain/stale, purple = disabled in Hubitat, green = fine. */
 private String deviceStatusColor(device) {
     try {
+        if (isNotMonitored(device)) return "#8b5cf6"
         if (isBatteryDead(device) || currentLevel(device) <= 25) return "#d93025"
+        if (isHubDisabled(device)) return "#8b5cf6"
         if (isHighDrain(device) || isStale(device)) return "#e08a00"
     } catch (e) { }
     return "#22a045"
@@ -2630,6 +2721,8 @@ private String bulkLabel(d, List ignored) {
         if (ignored.contains(d.id as String)) {
             tags << "ignored"
         } else {
+            if (isHubDisabled(d)) tags << "disabled in Hubitat"
+            if (isNotMonitored(d)) return "${d.displayName} (${currentLevel(d)}%) · ${tags.join(', ')}"
             if (isBatteryDead(d)) tags << "dead"
             else if (currentLevel(d) <= 25) tags << "low"
             if (isStale(d)) tags << "stale"
@@ -2641,7 +2734,7 @@ private String bulkLabel(d, List ignored) {
 private void bulkQuickSelect(String kind) {
     def ignored = ignoredIdList()
     def ids = (autoDevices ?: []).findAll { d ->
-        if (ignored.contains(d.id as String)) return false
+        if (ignored.contains(d.id as String) || isNotMonitored(d)) return false
         try {
             if (kind == "dead")  return isBatteryDead(d)
             if (kind == "low")   return !isBatteryDead(d) && currentLevel(d) <= 25
@@ -2747,6 +2840,7 @@ def deviceActionsPage(params) {
             def pills   = bmPill(word in ["Normal", "High"] ? "${word} drain" : word, drainTone(word))
             if (isConfirming(device)) pills += bmPill("New battery detected, will log automatically", "amber")
             if (isStale(device)) pills += bmPill("Stale", "amber")
+            if (isHubDisabled(device)) pills += bmPill("Disabled in Hubitat", "violet")
             if (isIgn) pills += bmPill("Ignored", "gray")
             def cliffOn = isCliffEnabled(device)
             def est     = estDays(device)
@@ -3107,9 +3201,14 @@ private String bmStatusBannerHtml() {
     def devs = (autoDevices ?: []).findAll { !isIgnored(it) }
     if (!devs) return statusBannerHtml(false, "Setup required", "Choose <b>Monitored devices</b> below, then tap <b>Done</b>")
 
-    int low = 0, dead = 0, stale = 0, drain = 0
+    int low = 0, dead = 0, stale = 0, drain = 0, dis = 0, disIssue = 0
     devs.each { d ->
         try {
+            if (isHubDisabled(d)) {
+                dis++
+                if (!monitorDisabled()) return
+                if (isDisabledIssue(d)) disIssue++
+            }
             if (isBatteryDead(d)) { dead++; return }
             def lvl = d.currentValue("battery")
             if (lvl != null && lvl.toInteger() <= 25) low++
@@ -3117,16 +3216,21 @@ private String bmStatusBannerHtml() {
             if (isHighDrain(d)) drain++
         } catch (e) { }
     }
-    def parts = ["${countText(devs.size(), 'device')} monitored"]
-    if (low)   parts << "${low} low"
-    if (dead)  parts << "${dead} dead"
-    if (drain) parts << "${drain} high drain"
-    if (stale) parts << "${stale} stale"
-    boolean ok = !(low || dead || drain || stale)
-    return statusBannerHtml(ok, ok ? "No issues found" : "Attention needed", parts.join(" &middot; "))
+    def part  = { String tone, String text -> "<span class='bm-c-${tone}' style='font-weight:600;white-space:nowrap;'>${text}</span>" }
+    def parts = [part("blue", "${countText(devs.size(), 'device')} monitored")]
+    if (low)   parts << part("red", "${low} low")
+    if (dead)  parts << part("red", "${dead} dead")
+    if (drain) parts << part("amber", "${drain} high drain")
+    if (stale) parts << part("amber", "${stale} stale")
+    if (dis)   parts << part("violet", "${dis} disabled in Hubitat${monitorDisabled() ? '' : ', not monitored'}")
+    boolean ok = !(low || dead || drain || stale || disIssue)
+    String hint = !dis ? "" : monitorDisabled() ?
+        "Don't want the disabled ones monitored? Turn off <b>Monitor disabled devices</b> in Settings, General." :
+        "To monitor them again, turn on <b>Monitor disabled devices</b> in Settings, General."
+    return statusBannerHtml(ok, ok ? "No issues found" : "Attention needed", parts.join(" &middot; "), hint)
 }
 
-private String statusBannerHtml(boolean ok, String title, String summary) {
+private String statusBannerHtml(boolean ok, String title, String summary, String hint = "") {
     String tone = ok ? "p-message p-message-success app-message" : "p-message p-message-warn app-message"
     String icon = ok ? "pi pi-check-circle hub-text-success" : "fa-solid fa-exclamation-triangle hub-text-warning"
     """
@@ -3139,6 +3243,7 @@ private String statusBannerHtml(boolean ok, String title, String summary) {
   .app-message .hub-text-success, .app-message .hub-text-danger { color: inherit !important; }
   .app-main-support button.hrefElem[name^='_action_href_tips'] { height: 61.5px; padding-bottom: 13.5px; box-sizing: border-box; }
   ${bmCardsCss()}
+  ${bmToneCss()}
   #formApp .form > div:has(> h3:empty):has(+ .app-main-overview) { display: none; }
   #formApp .form > .app-main-overview { margin-bottom: 0.429rem !important; }
   .app-main-overview > .mdl-grid { padding-top: 0.286rem !important; padding-bottom: 0.286rem !important; }
@@ -3154,6 +3259,7 @@ private String statusBannerHtml(boolean ok, String title, String summary) {
     <div class='min-w-0'>
       <div class='app-heading font-semibold'>${title}</div>
       <div class='text-color-secondary mt-1' style='font-size:14px;'>${summary}</div>
+      ${hint ? "<div class='text-color-secondary mt-1' style='font-size:13px;'>${hint}</div>" : ""}
     </div>
   </div>
   <a href='/logs?tab=past&amp;appId=${app.id}' target='_blank' class='hub-text-link font-semibold white-space-nowrap no-underline'>
@@ -3295,10 +3401,22 @@ private List tipsTopics() {
         [id: "stale", label: "Last seen and stale", title: "Last seen and stale", group: "Reading the report", icon: "pi-clock",
             rows: [
                 [lbl("Last seen"), "The last time you heard from it", "Any activity counts, not just battery reports."],
-                [bmPill("Stale", "amber"), "It's been quiet too long", "No activity for 24 hours. Change that under Settings, Scan interval & dates."],
+                [bmPill("Stale", "amber"), "It's been quiet too long", "No activity for 24 hours. Change that under Settings, General."],
                 [lbl("Force scan"), "Reads every level right now", "It can't wake up a sleeping device."]
             ],
             note: ["info", "Stale doesn't mean the battery is dead. Some sensors only report when something happens."]],
+
+        [id: "disabled", label: "Disabled devices", title: "Devices disabled in Hubitat", group: "Reading the report", icon: "pi-ban",
+            intro: "For a device you've turned off with Hubitat's own <b>Disable</b> control, like holiday lights or something waiting on a repair.",
+            rows: [
+                [bmPill("Disabled in Hubitat", "violet"), "You turned it off, it isn't stale", "The battery level is the last one it reported."],
+                [bmPill("Low", "red"), "It can still show Low or Dead", "That battery may need changing before you use it again."],
+                [lbl("Monitor disabled devices"), "Turn it off to leave them alone", "It's in Settings, General. They stay in the list, but aren't counted as issues or put in messages."],
+                [lbl("Enable it again"), "It picks up where it left off", "The time it was disabled doesn't count toward its drain."]
+            ],
+            note: ["info", "The setting is on to start with, so a disabled device can still show under Needs attention."],
+            more: "<b>Changed the battery while it was disabled?</b> It's picked up like any other change, once you enable the device and it reports the higher level.<br><br>" +
+                "<b>Disabled or ignored?</b> Disabling is done in Hubitat and stops the device from working. Ignoring is only in this app. The device keeps working, but it's left out of the report."],
 
         // ---------- Replacements ----------
         [id: "detection", label: "Replacement detection", title: "Automatic replacement detection", group: "Replacements", icon: "pi-sync",
