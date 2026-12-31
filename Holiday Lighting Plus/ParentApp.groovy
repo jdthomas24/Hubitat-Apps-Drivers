@@ -1,5 +1,5 @@
 /*
-    Holiday Lighting Plus  v1.1.1
+    Holiday Lighting Plus  v1.1.2
     Based on Holiday Lighting by Mike Bishop (https://github.com/MikeBishop/hubitat-holiday)
     Copyright (c) 2022 Mike Bishop. MIT License, see LICENSE in this folder.
     Changes copyright (c) 2026 jdthomas24, same license.
@@ -590,7 +590,7 @@ Map advancedOptions() {
         section(title: "<b>Status switch</b>") {
             paragraph rawHtml: true, hintHtml("A switch that's on while holiday lights are showing and off when they stop. " +
                 "Use it to pause your own rules for the same lights during a holiday and run them again when it turns off " +
-                "(see Tips: Working with your own rules). Tests don't change it.")
+                "(see Tips: Your own rules). Tests don't change it.")
             input "statusSwitchOn", "bool", title: "Create a Holiday Lights Active switch", defaultValue: false, submitOnChange: true, width: 6
             if( statusSwitchOn ) {
                 def sd = getChildDevice(statusDni());
@@ -796,20 +796,32 @@ def tipsPage(params = null) {
             }
         }
         section(sectionClass: "app-ui-links hlp-tips-article") {
-            paragraph rawHtml: true, """
-<article class='hlp-tip-card'>
-  <div class='hlp-tip-card-header flex align-items-center gap-3'>
-    <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
-    <h4 class='hlp-heading font-semibold m-0'>${topic.title}</h4>
-  </div>
-  <div class='hlp-tip-copy'>${topic.body}</div>
-</article>"""
+            paragraph rawHtml: true, tipsArticleHtml(topic)
             if( nextTopic ) {
                 href name: "nextTip", title: "<span class='hub-text-link'>${nextTopic.label}</span>",
                     description: "Next topic", page: "tipsPage", params: [topic: nextTopic.id], width: 12, style: "margin:8px;"
             }
         }
     }
+}
+
+private String tipsArticleHtml(Map topic) {
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
+    """
+<article class='hlp-tip-card'>
+  <div class='hlp-tip-card-header flex align-items-center gap-3'>
+    <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
+    <h4 class='hlp-heading font-semibold m-0'>${topic.title}</h4>
+  </div>
+  <div class='hlp-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
+</article>
+"""
 }
 
 // Picking a topic reloads the page at the old scroll spot; script tags don't run in the newer UI, so a failing image resets it.
@@ -831,6 +843,22 @@ private String tipsStylesHtml() {
   .hlp-tip-copy p { margin: 0 0 16px; }
   .hlp-tip-copy p:last-child, .hlp-tip-copy ul:last-child { margin-bottom: 0; }
   .hlp-tip-copy ul { margin: 0 0 16px; padding-left: 20px; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .hlp-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .hlp-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .hlp-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   .form:has(> .hlp-tips-index) + fieldset, #formApp:has(.hlp-tips-index) #fieldsetAppButtons { clear: both; }
@@ -848,124 +876,164 @@ private String tipLine(String t, Boolean add = false, Integer indent = 0) {
         : "<div style='${pad}margin:3px 0;color:#3d8fd6'>${t}</div>"
 }
 
-private String tipBox(String title, List lines) {
-    "<div style='background:rgba(127,127,127,0.13);border-left:3px solid #3d8fd6;padding:8px 12px;margin:6px 0'>" +
-        (title ? "<div style='font-weight:bold;margin-bottom:2px'>${title}</div>" : "") + lines.join("") + "</div>"
-}
-
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
-        [id: "how", label: "How it works", title: "How Holiday Lighting Plus works", group: "Getting started", icon: "pi-info-circle", body:
-            "<p>This app holds your <b>lights</b>, the <b>holiday schedule</b> (what times holiday lights show) and the options. " +
-            "Your <b>holidays</b> are listed on the main page in date order. Tap one to change its dates, colors, times, lights and switches.</p>" +
-            "<p>On a holiday's dates, during the holiday schedule, its colors show on your lights. Dates are worked out fresh each year. Outside holidays, the optional " +
-            "<b>Everyday lighting</b> takes over, or the lights turn off (or go back to how they were, with Restore on).</p>" +
-            "<p>If two holidays overlap, the <b>shorter one wins</b>, so a Christmas Day holiday beats a Christmas season that runs all December.</p>"],
-        [id: "setup", label: "First setup", title: "Getting set up", group: "Getting started", icon: "pi-list", body:
-            "<ol><li><b>Lights:</b> pick your RGB lights on the main page, plus any switches or plugs that power them. Tap <b>Done</b> once so the app is saved.</li>" +
-            "<li><b>Add a holiday:</b> tap <b>Add a holiday</b> on the main page and pick one of the 31 built-in holidays (dates worked out every year) or your own date. " +
-            "To add a whole list at once (United States, Seasons, Christian, Jewish), use <b>Holiday schedule</b>. Holidays added from a list start turned off.</li>" +
-            "<li><b>Set up the holiday</b>, one page in five steps:" +
-            "<ul><li><b>1. Which holiday:</b> built-in or your own date.</li>" +
-            "<li><b>2. When it shows:</b> its From and Until times (Sunset to 11:00 PM to start).</li>" +
-            "<li><b>3. Colors:</b> tap <b>Change colors</b>, pick colors, then <b>Done</b>. Choose how they change and how long each blend takes.</li>" +
-            "<li><b>4. Lights &amp; switches:</b> all lights or some, and the app's switches, other ones, or none.</li>" +
-            "<li><b>5. Try it:</b> <b>Test</b> shows it on your lights for 60 seconds, then puts them back.</li></ul></li>" +
-            "<li><b>Optional:</b> <b>Everyday lighting</b> for normal lighting outside holidays, and <b>Advanced</b> for restore lights, a holiday switch, " +
-            "and the Holiday Lights Active switch for your own rules.</li></ol>" +
-            "<p>The status card at the top of the main page shows what's showing, what's next, or what's still missing.</p>" +
-            "<p><b>Don't need a holiday this year?</b> Turn off <b>Use this holiday</b> at the top of its page. It keeps its settings and moves to the collapsed " +
-            "<b>Turned off</b> group. <b>Holiday schedule</b> can turn several off or on at once, and <b>Remove this holiday</b> is at the bottom of each holiday.</p>"],
-        [id: "schedule", label: "Holiday schedule", title: "When holiday lights show", group: "Holidays", icon: "pi-clock", body:
-            "<p>Each holiday has its own <b>From</b> and <b>Until</b> in step 2, like Christmas morning 8:00 to 10:00 AM. " +
-            "Use sunrise or sunset with an offset (for example Sunset -15 minutes), or a set time.</p>" +
-            "<p>A holiday you haven't changed uses the <b>Default times</b> in Holiday schedule, or Sunset to 11:00 PM.</p>" +
-            "<p>A schedule that runs past midnight (Sunset to 1:00 AM) keeps going into the next morning on the holiday's last night.</p>" +
-            "<p><b>Modes:</b> turn on <b>Also show during certain modes</b> to show holiday lights in those modes at any time of day, even outside the times.</p>"],
-        [id: "dates", label: "Holiday dates", title: "Setting a holiday's dates", group: "Holidays", icon: "pi-calendar", body:
-            "<ul><li><b>Fixed date:</b> the same date every year, like December 25.</li>" +
-            "<li><b>Weekday of a month:</b> like the 4th Thursday of November, or the last Monday of May.</li>" +
-            "<li><b>Special:</b> Easter, Passover or Rosh Hashanah, worked out each year.</li></ul>" +
-            "<p><b>Shift by days</b> moves the date, for example 1 day after Thanksgiving. <b>Date range</b> covers several days, like a whole season.</p>" +
-            "<p>In a holiday's <b>Date</b> page, choose <b>A built-in holiday</b> and pick it from the list. Holidays that move each year (Thanksgiving, Easter, Mother's Day) are worked out every year for you. Or choose <b>My own date</b>:</p>" +
-            "<p><b>Also show the evening before</b> adds the night before a single-day holiday, like Christmas Eve for Christmas Day. It's off by default.</p>"],
-        [id: "colors", label: "Colors", title: "Colors and patterns", group: "Holidays", icon: "pi-palette", body:
-            "<p>Tap <b>Change colors</b> to turn colors on or off. For any other shade, type its hex code in <b>Custom colors</b>, like #FF8800 " +
-            "(search \"color picker\" in a browser to find one). Tap <b>Done</b> to close the list.</p>" +
-            "<ul><li><b>Stay the same:</b> colors are set once and stay.</li>" +
-            "<li><b>Shuffle:</b> colors are shuffled across the lights, avoiding repeats.</li>" +
-            "<li><b>Step through in order:</b> colors move along the lights in order.</li></ul>" +
-            "<p><b>Next color every</b> is how long each color stays, from 15 seconds to 3 hours. <b>Default</b> uses the speed in Holiday schedule. " +
-            "<b>Blend over</b> is how long one color takes to turn into the next. Bulbs whose driver can't blend switch instantly.</p>" +
-            "<p><b>Different colors on different lights</b> spreads the colors across your lights. Turn it off to show one color on all lights at a time. " +
-            "<b>Change one light at a time</b> spreads each change over the interval instead of all at once.</p>"],
-        [id: "switch", label: "Holiday switch", title: "Start holiday lights from a switch", group: "Options", icon: "pi-power-off", body:
-            "<p>In Advanced, a <b>holiday switch</b> must be on for holiday lights to show. Pick any switch, or let the app create a virtual switch for Rule Machine.</p>" +
-            "<p><b>Example:</b> Christmas Day, holiday schedule 8:00 to 10:00 AM, holiday switch = Breakfast Light. " +
-            "Turning on Breakfast Light at 8:30 on Christmas Day starts the show. Turning it off ends it. " +
-            "On other days the switch does nothing here.</p>" +
-            "<p>At 10:00 the holiday lights turn off on schedule, even if the switch is still on. The app only watches this switch and never changes it, " +
-            "since it may be a light you use for something else.</p>" +
-            "<p><b>Not the same as Holiday Lights Active.</b> The holiday switch is one you or your rules turn on, to allow holiday lights to show. " +
-            "<b>Holiday Lights Active</b> (Advanced &gt; Status switch) is turned on and off by the app, to tell your rules a holiday is showing.</p>"],
-        [id: "lightsSwitches", label: "Lights & switches", title: "Which lights and switches a holiday uses", group: "Holidays", icon: "pi-lightbulb", body:
-            "<p>By default a holiday uses all the lights and switches on the main page. In its step 4 it can use <b>Some lights</b>, " +
-            "and <b>Other switches</b> or <b>No switches</b>. Lights a holiday doesn't use are left alone.</p>" +
-            "<p><b>Switches that power the lights:</b> switches are turned on first. If any were off, the app waits (5 seconds by default, " +
-            "set on the main page) so the lights are on before colors are sent. Those switches turn off again when the holiday ends.</p>"],
-        [id: "ownRules", label: "Your own rules", title: "Holidays and your own rules", group: "Holidays", icon: "pi-sitemap", body:
-            "<p>Holiday lights borrow your lights for their hours, then hand them back. If Room Lighting or Rule Machine also runs those lights, " +
-            "a few settings keep the two from fighting: your automation waits during the holiday, then takes over when it ends.</p>" +
-            "<p><b>First, in this app:</b> turn on <b>Advanced &gt; Status switch</b> and turn off <b>Advanced &gt; Restore lights</b>. " +
-            "<b>Holiday Lights Active</b> is on while holiday lights show and turns off when they stop.</p>" +
-            "<p><b>Sample:</b> exterior lights on at Sunset-10 and off at Sunrise-30, on a night a holiday runs Sunset to 11:00 PM. " +
-            "Lines marked " + tipAddTag() + " are what you add.</p>" +
-            "<p><b>Room Lighting: Lights - Exterior Night</b></p>" +
-            tipBox("Means to Activate Lights", [tipLine("Activate when time is Sunset-10 minutes"),
-                tipLine("Activate when Holiday Lights Active turns off", true)]) +
-            tipBox("Activate Lights Options &gt; Limit Activation under these Conditions", [
-                tipLine("Switch is on: Holiday Lights Active", true),
-                tipLine("To only between two times: Sunset-10 and Sunrise-30", true)]) +
-            tipBox("Means to Turn Off Lights", [tipLine("Turn Off when time is Sunrise-30 minutes"),
-                tipLine("Limit Turning Off: Switch is on: Holiday Lights Active", true)]) +
-            "<p><b>Rule Machine: Lights - Exterior Night</b></p>" +
-            tipBox("Select Trigger Events", [tipLine("Certain Time: Sunset-10 minutes"),
-                tipLine("OR Holiday Lights Active turns off", true)]) +
-            tipBox("Select Actions to Run", [
-                tipLine("IF (Time between Sunset-10 and Sunrise-30 AND Holiday Lights Active is off) THEN", true),
-                tipLine("On: Landscape Lights, Front Porch Light, Driveway Light", false, 1),
-                tipLine("Wait for Event: Certain Time: Sunrise-30 minutes", false, 1),
-                tipLine("Off: Landscape Lights, Front Porch Light, Driveway Light", false, 1),
-                tipLine("END-IF", true)]) +
-            "<p><b>What happens on a holiday night:</b></p>" +
-            "<ul><li><b>Sunset-10:</b> your automation is skipped. Holiday colors show.</li>" +
-            "<li><b>11:00 PM:</b> the holiday ends, Holiday Lights Active turns off, and your lights come on.</li>" +
-            "<li><b>Sunrise-30:</b> your lights turn off.</li>" +
-            "<li><b>Other nights:</b> on at sunset, off at sunrise, as usual.</li></ul>" +
-            "<p><b>Why the extra trigger:</b> an automation doesn't replay a sunset it skipped, so <b>Holiday Lights Active turns off</b> is what starts it when the holiday ends. " +
-            "The time check keeps your lights from coming on in the morning if a holiday runs until sunrise.</p>" +
-            "<p><b>Rule Machine: don't use a Required Expression for this.</b> Rule Machine checks it just before the trigger's change, " +
-            "so the \"turns off\" trigger would still see the holiday as on and be skipped. Put the check in the IF, as above.</p>" +
-            "<p><b>Motion rules</b> only need the wait (the limits in Room Lighting, or the IF check in Rule Machine). The next motion picks things back up.</p>" +
-            "<p><b>Mixed lights?</b> If your automation also runs lights the holiday doesn't use, split it in two. " +
-            "Otherwise those lights skip their sunset turn-on on holiday nights too.</p>" +
-            "<p><b>No rules at all?</b> Set your normal dusk-to-dawn lighting in <b>Everyday lighting</b>. A holiday takes priority during its hours, " +
-            "then the same lights go back to everyday lighting. For lights powered by a smart switch, turn on <b>These switches power the lights</b> on the main page.</p>" +
-            "<p><b>Prefer hub variables?</b> <b>Advanced &gt; Hub variables &gt; Holiday lights showing</b> works the same as the status switch, in a Rule Machine IF.</p>"],
-        [id: "restore", label: "Restore lights", title: "Putting lights back afterward", group: "Options", icon: "pi-replay", body:
-            "<p>With <b>Restore lights</b> on, each light's on/off, level and color (or color temperature) is saved right before the app first changes it. " +
-            "When holiday and everyday lighting are done, the lights go back to that.</p>" +
-            "<p>It also works for Test and for motion-triggered everyday lighting. With it off, the lights just turn off at the end.</p>"],
-        [id: "everyday", label: "Everyday lighting", title: "Lighting outside holidays", group: "Options", icon: "pi-sun", body:
-            "<p>Optional white or color lighting on its own schedule. It can be on for the whole schedule, or only with motion, an open contact or an unlocked lock, " +
-            "staying on for the minutes you set after activity stops.</p>" +
-            "<p>When both schedules overlap, holiday colors win, unless there's activity.</p>"],
-        [id: "trouble", label: "Lights didn't change", title: "When the lights don't change", group: "Troubleshooting", icon: "pi-question-circle", body:
-            "<ul><li>Check the status at the top of the main page. It says what's missing or what it's waiting for.</li>" +
-            "<li>Make sure the holiday's dates include today (its page shows them) and it's inside the holiday schedule.</li>" +
-            "<li>If you use a holiday switch, it must be on. If you use a pause switch or variable, it must not be pausing.</li>" +
-            "<li>Use <b>Test</b> in the holiday. If Test works, the lights are fine and it's the dates or schedule.</li>" +
-            "<li>Turn on <b>Debug logging</b> in Advanced and check <b>View logs</b>.</li></ul>"]
+        // ---------- Getting started ----------
+        [id: "how", label: "How it works", title: "How Holiday Lighting Plus works", group: "Getting started", icon: "pi-info-circle",
+            rows: [
+                [lbl("Lights"), "The lights the app can use", "You pick them once, on the main page."],
+                [lbl("Holidays"), "Each one has its own dates, times and colors", "They're listed on the main page in date order. Tap one to change it."],
+                [lbl("Everyday lighting"), "Normal lighting the rest of the time", "Optional."]
+            ],
+            note: ["ok", "On a holiday, its colors show during the times you set. Dates are worked out for you every year."],
+            more: "<b>Two holidays at once?</b> The shorter one wins, so Christmas Day beats a Christmas season that runs all December.<br><br>" +
+                "<b>When a holiday ends</b>, Everyday lighting takes over if you use it. If not, the lights turn off, or go back to how they were if <b>Restore lights</b> is on."],
+        [id: "setup", label: "First setup", title: "Getting set up", group: "Getting started", icon: "pi-list",
+            rows: [
+                [num(1), "Pick your lights", "On the main page. Add any switches or plugs that power them, then tap <b>Done</b> once to save the app."],
+                [num(2), "Tap Add a holiday", "Pick one of the 31 built-in holidays, or use your own date."],
+                [num(3), "Set when it shows", "It starts out as Sunset to 11:00 PM."],
+                [num(4), "Tap Change colors", "Pick your colors, then tap <b>Done</b>."],
+                [num(5), "Tap Test for 60 seconds", "It shows on your lights, then puts them back."]
+            ],
+            note: ["info", "The card at the top of the main page tells you what's showing, what's next, or what's still missing."],
+            more: "<b>Add a whole list at once:</b> United States, Seasons, Christian or Jewish, under <b>Holiday schedule</b>. Holidays from a list start turned off.<br><br>" +
+                "<b>Don't need one this year?</b> Turn off <b>Use this holiday</b> at the top of its page. It keeps its settings and moves to the <b>Turned off</b> group. Holiday schedule can turn several on or off at once.<br><br>" +
+                "<b>Remove this holiday</b> is at the bottom of each holiday's page.<br><br>" +
+                "<b>Optional extras:</b> <b>Everyday lighting</b> for the rest of the year, and <b>Advanced</b> for Restore lights, a holiday switch, and the Holiday Lights Active switch for your own rules."],
+
+        // ---------- Holidays ----------
+        [id: "schedule", label: "Holiday schedule", title: "When holiday lights show", group: "Holidays", icon: "pi-clock",
+            intro: "Each holiday has its own times, in step 2 on its page.",
+            rows: [
+                [lbl("From and Until"), "Sunrise, sunset, or a set time", "Like Christmas morning, 8:00 to 10:00 AM."],
+                [lbl("Minutes"), "A little before or after", "Sunset with -15 is 15 minutes before sunset."],
+                [lbl("Default times"), "For holidays you haven't changed", "Under Holiday schedule. Sunset to 11:00 PM to start."]
+            ],
+            note: ["info", "Running past midnight is fine. Sunset to 1:00 AM keeps going into the next morning, even on the holiday's last night."],
+            more: "<b>Modes:</b> turn on <b>Also show during certain modes</b> to show holiday lights in those modes at any time of day, even outside the times."],
+        [id: "dates", label: "Holiday dates", title: "Setting a holiday's dates", group: "Holidays", icon: "pi-calendar",
+            intro: "In step 1 on the holiday's page. Pick a built-in holiday and there's nothing else to do. For your own date, choose one of these:",
+            rows: [
+                [lbl("Same date every year"), "It never moves", "Like December 25."],
+                [lbl("A weekday of a month"), "Moves with the calendar", "Like the 4th Thursday of November, or the last Monday of May."],
+                [lbl("Based on Easter, Passover or Rosh Hashanah"), "Moves with that holiday", "Worked out for you every year."]
+            ],
+            note: ["info", "<b>Want Christmas Eve too?</b> Turn on <b>Also show the evening before</b>. It's off by default."],
+            more: "<b>More than one day:</b> turn on <b>Runs more than one day</b> for something like a whole season.<br><br>" +
+                "<b>Move it by days</b> shifts the date, like 1 for the day after Thanksgiving."],
+        [id: "colors", label: "Colors", title: "Colors and patterns", group: "Holidays", icon: "pi-palette",
+            intro: "Tap <b>Change colors</b>, pick the ones you want, then tap <b>Done</b>. Then choose how they change:",
+            rows: [
+                [lbl("Stay the same"), "Set once", "The colors don't move."],
+                [lbl("Shuffle"), "Mixed up each time", "It avoids repeats."],
+                [lbl("Step through in order"), "Colors move along the lights", "One step at a time."],
+                [lbl("Next color every"), "How long each color stays", "15 seconds to 3 hours."],
+                [lbl("Blend over"), "How long one color takes to become the next", "Bulbs that can't blend just switch."]
+            ],
+            note: ["info", "<b>Want every light the same color?</b> Turn off <b>Different colors on different lights</b>."],
+            more: "<b>Any other shade:</b> type its hex code in <b>Custom colors</b>, like #FF8800. Search \"color picker\" in a browser to find one.<br><br>" +
+                "<b>Change one light at a time</b> spreads each change out instead of doing them all at once.<br><br>" +
+                "<b>Default</b>, under Next color every, uses the speed set in Holiday schedule."],
+        [id: "lightsSwitches", label: "Lights & switches", title: "Which lights and switches a holiday uses", group: "Holidays", icon: "pi-lightbulb",
+            intro: "A holiday uses everything you picked on the main page. You can change that in step 4 on its page.",
+            rows: [
+                [lbl("Some lights"), "Only the ones you pick", "The rest are left alone."],
+                [lbl("Other switches"), "Different ones for this holiday", "Instead of the main page's."],
+                [lbl("No switches"), "Doesn't turn any on", "Just the lights."]
+            ],
+            note: ["ok", "<b>Lights on a smart switch?</b> The switch turns on first, then the app waits 5 seconds so the lights are ready for their colors."],
+            more: "You can change the 5 seconds on the main page. The app only waits if a switch was off, and those switches turn off again when the holiday ends."],
+
+        // ---------- Your own rules ----------
+        [id: "ownRules", label: "Working together", title: "Holidays and your own rules", group: "Your own rules", icon: "pi-sitemap",
+            intro: "Does Room Lighting or Rule Machine already run these lights? This keeps the two from fighting. Your rule waits during the holiday, then takes over.",
+            rows: [
+                [num(1), "Turn on Create a Holiday Lights Active switch", "In Advanced, under <b>Status switch</b>. Tap <b>Done</b> to create it. It's on while holiday lights show."],
+                [num(2), "Turn off Restore lights", "Also under Advanced."],
+                [num(3), "Add that switch to your rule", "The next two tips show how, for Room Lighting and for Rule Machine."]
+            ],
+            note: ["info", "<b>No rules at all?</b> You don't need any of this. Use <b>Everyday lighting</b>, and the app does the switching for you."],
+            more: "<b>What a holiday night looks like</b> (your rule: on at Sunset-10, off at Sunrise-30. The holiday: Sunset to 11:00 PM)<br>" +
+                "&bull; <b>Sunset-10:</b> your rule is skipped, and holiday colors show.<br>&bull; <b>11:00 PM:</b> the holiday ends, Holiday Lights Active turns off, and your lights come on.<br>" +
+                "&bull; <b>Sunrise-30:</b> your lights turn off.<br>&bull; <b>Other nights:</b> on and off as usual.<br><br>" +
+                "<b>Motion rules</b> only need the check that Holiday Lights Active is off. The next motion picks things back up.<br><br>" +
+                "<b>Does your rule also run lights the holiday doesn't use?</b> Split it in two. If you don't, those lights skip their sunset turn-on on holiday nights too.<br><br>" +
+                "<b>Using Everyday lighting with a smart switch?</b> Turn on <b>These switches power the lights</b> on the main page.<br><br>" +
+                "<b>Prefer hub variables?</b> <b>Advanced, Hub variables, Holiday lights showing</b> works the same way in a Rule Machine IF."],
+        [id: "roomLighting", label: "Room Lighting sample", title: "Room Lighting sample", group: "Your own rules", icon: "pi-home",
+            intro: "Outside lights on at Sunset-10 and off at Sunrise-30. Add the lines marked " + tipAddTag() + ".",
+            rows: [
+                [num(1), "Means to Activate Lights", tipLine("Activate when time is Sunset-10 minutes") +
+                    tipLine("Activate when Holiday Lights Active turns off", true)],
+                [num(2), "Activate Lights Options &gt; Limit Activation under these Conditions", tipLine("Switch is on: Holiday Lights Active", true) +
+                    tipLine("To only between two times: Sunset-10 and Sunrise-30", true)],
+                [num(3), "Means to Turn Off Lights", tipLine("Turn Off when time is Sunrise-30 minutes") +
+                    tipLine("Limit Turning Off: Switch is on: Holiday Lights Active", true)]
+            ],
+            note: ["info", "Do <b>Working together</b> first, so you have the Holiday Lights Active switch."],
+            more: "<b>Why the extra Activate line?</b> Room Lighting won't go back and run a sunset it skipped. The switch turning off is what starts your lights when the holiday ends.<br><br>" +
+                "<b>Why the two times?</b> They keep your lights from coming on in the morning if a holiday runs until sunrise."],
+        [id: "ruleMachine", label: "Rule Machine sample", title: "Rule Machine sample", group: "Your own rules", icon: "pi-code",
+            intro: "Outside lights on at Sunset-10 and off at Sunrise-30. Add the lines marked " + tipAddTag() + ".",
+            rows: [
+                [num(1), "Select Trigger Events", tipLine("Certain Time: Sunset-10 minutes") + tipLine("OR Holiday Lights Active turns off", true)],
+                [num(2), "Select Actions to Run", tipLine("IF (Time between Sunset-10 and Sunrise-30 AND Holiday Lights Active is off) THEN", true) +
+                    tipLine("On: Landscape Lights, Front Porch Light, Driveway Light", false, 1) +
+                    tipLine("Wait for Event: Certain Time: Sunrise-30 minutes", false, 1) +
+                    tipLine("Off: Landscape Lights, Front Porch Light, Driveway Light", false, 1) +
+                    tipLine("END-IF", true)]
+            ],
+            note: ["warn", "Use the IF, not a <b>Required Expression</b>. With a Required Expression, your lights won't come on when the holiday ends."],
+            more: "<b>Why not a Required Expression?</b> Rule Machine checks it just before the trigger's change, so it would still see the holiday as on and skip the rule.<br><br>" +
+                "<b>Why the extra trigger?</b> Your rule won't go back and run a sunset it skipped. The switch turning off is what starts your lights when the holiday ends.<br><br>" +
+                "<b>Why the time check?</b> It keeps your lights from coming on in the morning if a holiday runs until sunrise.<br><br>" +
+                "Do <b>Working together</b> first, so you have the Holiday Lights Active switch."],
+
+        // ---------- Options ----------
+        [id: "switch", label: "Holiday switch", title: "Start holiday lights from a switch", group: "Options", icon: "pi-power-off",
+            intro: "Optional, in Advanced. With a <b>holiday switch</b>, holiday lights only show while that switch is on.",
+            rows: [
+                [lbl("8:30 AM"), "You turn on the Breakfast Light", "The Christmas colors start."],
+                [lbl("You turn it off"), "The colors stop", "Turn it back on and they start again."],
+                [lbl("10:00 AM"), "The holiday's time is up", "The colors stop, even if the Breakfast Light is still on."],
+                [lbl("Any other day"), "Nothing happens here", "It's just your Breakfast Light."]
+            ],
+            note: ["info", "<b>Two different switches:</b> you turn the <b>holiday switch</b> on to allow the lights. The app turns <b>Holiday Lights Active</b> on to tell your rules a holiday is showing."],
+            more: "The example is Christmas Day, set to show from 8:00 to 10:00 AM, with the Breakfast Light as the holiday switch.<br><br>" +
+                "<b>Use any switch</b>, or let the app create a virtual one for Rule Machine. The app only watches it and never changes it, since it may be a light you use for something else."],
+        [id: "restore", label: "Restore lights", title: "Putting lights back afterward", group: "Options", icon: "pi-replay",
+            intro: "What happens when holiday and everyday lighting are done. It's in Advanced.",
+            rows: [
+                [lbl("On"), "Lights go back to how they were", "On or off, brightness and color."],
+                [lbl("Off"), "Lights just turn off", "Use this if your own rules run the same lights."]
+            ],
+            more: "Each light is saved right before the app first changes it. This also works for everyday lighting that comes on with motion."],
+        [id: "everyday", label: "Everyday lighting", title: "Lighting outside holidays", group: "Options", icon: "pi-sun",
+            intro: "Optional white or color lighting, on its own schedule.",
+            rows: [
+                [lbl("The whole schedule"), "On from start to finish", "Like dusk to dawn."],
+                [lbl("Only with activity"), "Motion, an open contact or an unlocked lock", "It stays on for the minutes you set after things go quiet."]
+            ],
+            note: ["info", "During a holiday, the holiday colors win, unless there's activity."]],
+
+        // ---------- Troubleshooting ----------
+        [id: "trouble", label: "Lights didn't change", title: "When the lights don't change", group: "Troubleshooting", icon: "pi-question-circle",
+            intro: "Check these in order.",
+            rows: [
+                [num(1), "The card on the main page", "It says what's missing, or what the app is waiting for."],
+                [num(2), "The holiday's dates and times", "Today has to be one of its dates, and it has to be inside its times."],
+                [num(3), "Any switch you set up in Advanced", "A holiday switch has to be on. A pause switch or variable can't be pausing."],
+                [num(4), "Tap Test on the holiday's page", "If that works, the lights are fine. Look at the dates and times again."]
+            ],
+            note: ["info", "<b>Still stuck?</b> Turn on <b>Debug logging</b> in Advanced, then look at <b>View logs</b>."]]
     ]
 }
 
@@ -2486,7 +2554,7 @@ private static LocalDate roshHashanahForYear(int year) {
 
 // #region Light selection, restore and holiday switch
 
-@Field static final String APP_VERSION = "1.1.1";
+@Field static final String APP_VERSION = "1.1.2";
 @Field static final String APP_NAME = "Holiday Lighting Plus";
 @Field static final String PAYPAL_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US";
 @Field static final String GATE_NONE = "none";

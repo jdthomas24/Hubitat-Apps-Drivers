@@ -1,3 +1,20 @@
+**Release: Holiday Lighting Plus v1.1.2**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting was mostly paragraphs, and sharing lights with your own rules was one very long page.
+- **Holiday dates** pointed to a separate Date page the app no longer has.
+
+**The Fix:**
+- Every topic now has labels or numbered steps with a short explanation next to each one. The finer points are under **More detail**.
+- **Your own rules** is now three short topics: how to set it up, a Room Lighting sample and a Rule Machine sample.
+- **Holiday dates** matches the holiday page.
+
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed.
+
+---
+
 **Release: Holiday Lighting Plus v1.1.1**
 HPM Match Up now finds Holiday Lighting Plus when it was installed by hand.
 
