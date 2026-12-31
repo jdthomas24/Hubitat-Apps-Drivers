@@ -34,7 +34,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Pentair IntelliCenter"
-@Field static final String APP_VERSION   = "1.8.2"
+@Field static final String APP_VERSION   = "1.8.3"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -269,66 +269,98 @@ private String esc(v) {
 
 @Field static final String DEFAULT_TIP_TOPIC = "setup"
 
-/** Fields: id, label, title, group, icon (PrimeIcons), body; optional checklist, warning, append. */
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
+        // ---------- Getting started ----------
         [id: "setup", label: "Setup", title: "Connecting to your controller", group: "Getting started", icon: "pi-cog",
-            body: "<p>Enter the controller's IP address and tap <b>Done</b>. The Bridge connects and adds your equipment in about 20 seconds.</p>",
-            checklist: [
-                [title: "IP address", detail: "Your router's device list (look for IntelliCenter or Pentair), or the Pentair app under Settings, Status, Network. A DHCP reservation keeps it from changing."],
-                [title: "Port", detail: "Leave it at 6680. Some IntelliCenter 2 systems use 6681."],
-                [title: "Same network", detail: "The controller and the hub need to be on the same network, with nothing blocking the port."],
-                [title: "Bridge device", detail: "Holds the connection and creates every pool device under itself. Its connectionStatus shows Connected once it's talking to the controller."]
-            ]],
+            rows: [
+                [num(1), "Find the controller's IP address", "In your router's device list, look for IntelliCenter or Pentair. It's also in the Pentair app under Settings, Status, Network."],
+                [num(2), "Enter it in this app", "Leave the port at 6680."],
+                [num(3), "Tap Done", "Your equipment shows up in about 20 seconds."]
+            ],
+            note: ["info", "Reserve the controller's IP in your router so it doesn't change."],
+            more: "<b>Port:</b> some IntelliCenter 2 systems use 6681.<br><br>" +
+                "<b>Same network:</b> the controller and your hub have to be on the same network, with nothing blocking the port.<br><br>" +
+                "<b>The Bridge device</b> holds the connection, and every pool device is under it. Its <b>connectionStatus</b> shows Connected once it's talking to the controller."],
         [id: "firmware", label: "Supported firmware", title: "Supported controller firmware", group: "Getting started", icon: "pi-verified",
-            body: "<p>IntelliCenter firmware <b>1.064 and later</b>, including <b>3.x</b>.</p>",
-            checklist: [
-                [title: "2.x isn't supported", detail: "Pentair withdrew the 2.x firmware line. If your panel is on 2.x, update it to the current 3.x release first."],
-                [title: "Heat control on 3.x", detail: "Reworked in 1.8.0 for 3.x panels and confirmed on 3.014 with a gas heater."]
+            rows: [
+                [pill("Works", "green"), "3.x", "Heat control is confirmed on 3.014 with a gas heater."],
+                [pill("Works", "green"), "1.064 and later", "The 1.x line."],
+                [pill("Not supported", "red"), "2.x", "Pentair withdrew it. Update your panel to the current 3.x first."]
             ]],
         [id: "equipment", label: "Equipment", title: "Choosing your equipment", group: "Getting started", icon: "pi-list",
-            body: "<p>The app's <b>Equipment</b> page lists everything the Bridge found on your controller, grouped by kind. Everything starts turned on.</p>",
-            checklist: [
-                [title: "Turn something off", detail: "Its device is removed right away and won't come back."],
-                [title: "Turn it back on", detail: "The device is recreated in a few seconds."],
-                [title: "Deleted from the Devices page", detail: "Counts as turned off, so it stays gone. Turn it back on here to recreate it."]
-            ]],
+            intro: "The <b>Equipment</b> page lists everything found on your controller. It all starts turned on.",
+            rows: [
+                [lbl("Turn something off"), "Its device is removed right away", "It won't come back on its own."],
+                [lbl("Turn it back on"), "The device is made again", "It takes a few seconds."]
+            ],
+            note: ["info", "<b>Deleted one from the Devices page?</b> It stays gone. Turn it back on here to get it back."]],
+
+        // ---------- How it works ----------
         [id: "heat", label: "Heat control", title: "Heating the pool or spa", group: "How it works", icon: "pi-sun",
-            body: "<p>Heat is controlled from the Pool and Spa devices.</p>",
-            checklist: [
-                [title: "Heat And Start", detail: "Sets the set point and heat source in one step and turns the body on. It uses the last heater used, else the first one your panel lists."],
-                [title: "Stop Heat", detail: "Turns heat off and leaves the pump running. So does Set Heat Source Off."],
-                [title: "heatSources", detail: "The heat choices your panel offers for that body, using your heater names. Use any of them with Set Heat Source."],
-                [title: "heaterMode", detail: "Heating, Idle (heat is on but the heater isn't firing right now) or Off. heatSource shows the source that's selected."],
-                [title: "Heat Lock", detail: "Locked blocks every heat change from Hubitat (set point, source, Heat And Start). Stop Heat still works."]
-            ]],
+            intro: "Use these on the Pool or Spa device.",
+            rows: [
+                [lbl("Heat And Start"), "Turns it on and heats to the temperature you give it", "All in one step."],
+                [lbl("Stop Heat"), "Turns the heat off", "The pump keeps running."],
+                [lbl("Set Heat Source"), "Picks which heater to use", "Use Off, or one of the names in <b>heatSources</b>."],
+                [lbl("Heat Lock"), "Stops heat changes from Hubitat", "Stop Heat still works."]
+            ],
+            note: ["info", "<b>heaterMode says Idle?</b> That's normal. Heat is on, but the heater isn't firing right now."],
+            more: "<b>What the device shows</b><br>&bull; <b>heaterMode:</b> Heating, Idle or Off<br>&bull; <b>heatSource:</b> the heater that's selected<br>&bull; <b>heatSources:</b> the choices your panel offers for that body, with your heater names<br><br>" +
+                "<b>Which heater does Heat And Start use?</b> The last one you used. If there isn't one, the first one your panel lists.<br><br>" +
+                "<b>Heat Lock</b> blocks the set point, the heat source and Heat And Start.<br><br>" +
+                "<b>Temperature limits:</b> set the lowest and highest allowed set point in the device's Preferences."],
         [id: "pumps", label: "Pumps and chlorinator", title: "Pumps and the chlorinator", group: "How it works", icon: "pi-sync",
-            body: "<p>Both report what the controller tells them; changes show up as they happen.</p>",
-            checklist: [
-                [title: "Pump", detail: "RPM, GPM and watts when the pump reports them. Set Speed changes the RPM of the running program, within the limits in the pump's Preferences."],
-                [title: "Pump on and off", detail: "The pump runs with its body, so turn it on and off from the Pool or Spa device."],
-                [title: "Chlorinator", detail: "IntelliChlor salt level, pool and spa output and superchlorinate, read-only. It only appears when the controller reports a salt cell."]
-            ]],
+            intro: "Both show what the controller reports, as it happens.",
+            rows: [
+                [lbl("Pump"), "RPM, GPM and watts", "When the pump reports them."],
+                [lbl("Set Speed"), "Changes the pump's RPM", "For the program that's running, within the limits in the pump's Preferences."],
+                [lbl("Chlorinator"), "Salt level, output and superchlorinate", "You can see these, but not change them."]
+            ],
+            note: ["info", "<b>To turn the pump on or off</b>, use the Pool or Spa device. The pump runs with it."],
+            more: "The chlorinator is an IntelliChlor salt cell, with separate pool and spa output. Its device only shows up when the controller reports one."],
+
+        // ---------- Using it ----------
         [id: "rules", label: "Rules and dashboards", title: "Rules and dashboards", group: "Using it", icon: "pi-bolt",
-            body: "<p>Some starting points:</p>",
-            checklist: [
-                [title: "Spa ready", detail: "Spa temperature reaches the set point: send a notification."],
-                [title: "Heater running", detail: "heaterMode becomes Heating or goes back to Idle."],
-                [title: "Lights and features", detail: "Each circuit, feature and group is a switch, so scenes and rules can turn them on and off."],
-                [title: "Dashboard", detail: "Add the Pool, Spa or Pump device as an Attribute tile and pick tile."],
-                [title: "Older rules", detail: "Rules made with the 1.6.x command names keep working."]
-            ]],
-        [id: "trouble", label: "Troubleshooting", title: "Troubleshooting", group: "Troubleshooting", icon: "pi-wrench",
-            body: "<p>The status banner on the main page and the Bridge's connectionStatus usually say what's wrong.</p>",
-            checklist: [
-                [title: "No devices after setup", detail: "Check the IP, and that the Bridge shows connectionStatus Connected. Set Log level to Full, tap Initialize on the Bridge, and check the logs."],
-                [title: "Waiting for hub startup", detail: "Normal right after a hub reboot. The Bridge waits 3 minutes, then connects on its own. Tap Refresh on the Bridge if you need it sooner."],
-                [title: "Controller offline", detail: "The Bridge retries every 2 minutes and reconnects on its own. Check the controller has power and network, and that nothing blocks port 6680."],
-                [title: "Short drops", detail: "A drop that reconnects within 5 minutes is normal, especially when the controller is on Wi-Fi or a wireless bridge. It logs at Normal level with a count for the day. Errors Only shows a warning at 5 minutes offline and an error at 30."],
-                [title: "A deleted device came back, or one is missing", detail: "Use the Equipment page."],
-                [title: "Heat commands do nothing", detail: "Check Heat Lock is unlocked and the heater is assigned to that body in the Pentair app (Settings, Advanced Settings, Heaters). On 3.002 and later the heater type also has to match how it's wired, or it won't fire even from the Pentair app. The log shows what was sent; post those lines in the community thread."],
-                [title: "No chlorinator device", detail: "If the Pentair app shows salt but Hubitat doesn't, set Log level to Full, tap Initialize on the Bridge, and post the lines with CHEM in the community thread."]
-            ]]
+            intro: "Some ideas to start with.",
+            rows: [
+                [lbl("Spa is ready"), "The spa's temperature reaches the set point", "Send yourself a message."],
+                [lbl("Heater running"), "heaterMode becomes Heating", "It goes back to Idle when the heater stops firing."],
+                [lbl("Lights and features"), "Each one is a switch", "Circuits, features and groups all work in scenes and rules."]
+            ],
+            note: ["info", "<b>For a dashboard:</b> add the Pool, Spa or Pump as an Attribute tile and pick <b>tile</b>."],
+            more: "Rules made with the 1.6.x command names keep working."],
+
+        // ---------- Troubleshooting ----------
+        [id: "trouble", label: "Connection problems", title: "Connection problems", group: "Troubleshooting", icon: "pi-wifi",
+            intro: "Look at the banner on the main page first. It usually says what's wrong.",
+            rows: [
+                [pill("Starting up", "amber"), "Your hub just rebooted", "Normal. It waits 3 minutes, then connects on its own."],
+                [pill("Controller offline", "amber"), "It can't reach the controller", "Check its power and network. It tries again every 2 minutes."],
+                [lbl("No devices"), "Check the IP address", "The Bridge's <b>connectionStatus</b> should say Connected."],
+                [lbl("One is missing"), "Look on the Equipment page", "It may be turned off there. Same if one came back that you deleted."]
+            ],
+            note: ["ok", "Drops that last less than 5 minutes are normal, especially if the controller is on Wi-Fi. It reconnects by itself."],
+            more: "<b>In a hurry after a reboot?</b> Tap <b>Refresh</b> on the Bridge. While it waits, connectionStatus says Waiting for hub startup.<br><br>" +
+                "<b>Still offline?</b> Make sure nothing is blocking port 6680.<br><br>" +
+                "<b>Still no devices?</b> Set Log level to Full, tap <b>Initialize</b> on the Bridge, and check the logs.<br><br>" +
+                "<b>What gets logged:</b> short drops only show at the Normal log level, with a count for the day. At Errors Only you get a warning after 5 minutes offline and an error after 30."],
+        [id: "equipTrouble", label: "Heat or salt problems", title: "Heat or salt problems", group: "Troubleshooting", icon: "pi-wrench",
+            intro: "Heat commands do nothing? Check these in order.",
+            rows: [
+                [num(1), "Heat Lock is unlocked", "On the Pool or Spa device."],
+                [num(2), "The heater is assigned to that body", "In the Pentair app: Settings, Advanced Settings, Heaters."],
+                [num(3), "The heater type matches how it's wired", "On 3.002 and later it won't fire if it doesn't, even from the Pentair app."],
+                [lbl("No chlorinator"), "But the Pentair app shows salt?", "Set Log level to Full, tap <b>Initialize</b> on the Bridge, and post the lines with CHEM in the community thread."]
+            ],
+            note: ["info", "<b>Still no heat?</b> The log shows what was sent. Post those lines in the community thread."]]
     ]
 }
 
@@ -365,21 +397,20 @@ def tipsPage(params = null) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -416,6 +447,22 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   .form:has(> .app-tips-index) + fieldset,
