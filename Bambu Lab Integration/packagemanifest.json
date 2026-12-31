@@ -1,12 +1,12 @@
 {
     "packageName": "Bambu Lab Integration",
-    "releaseNotes": "v1.0.3: A print stopped for filament now always shows Paused: filament runout in stage (and problem in pauseType). Info-only codes are logged as printer notices instead of errors, and codes Bambu publishes with no text say so. Error descriptions: about twice as many codes, with your model's own wording where Bambu has one, and ERR codes link to the right page. Find printers knows the P2S, X2D, A2L, H2C, H2D Pro, H3C and P3C by name. Supported models updated. No Done needed. Full history in ReleaseNotes.md.",
+    "releaseNotes": "v1.0.4: Tips & Troubleshooting is easier to read, with labels and shorter explanations. No changes to printers or rules. No Done needed. v1.0.3: A print stopped for filament now always shows Paused: filament runout in stage (and problem in pauseType). Info-only codes are logged as printer notices instead of errors, and codes Bambu publishes with no text say so. Error descriptions: about twice as many codes, with your model's own wording where Bambu has one, and ERR codes link to the right page. Find printers knows the P2S, X2D, A2L, H2C, H2D Pro, H3C and P3C by name. Supported models updated. No Done needed. Full history in ReleaseNotes.md.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Bambu%20Lab%20Integration",
     "communityLink": "https://community.hubitat.com/t/168025",
     "author": "jdthomas24",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-27",
+    "dateReleased": "2026-12-30",
     "category": "Integrations",
     "tags": "3D Printing",
     "apps": [

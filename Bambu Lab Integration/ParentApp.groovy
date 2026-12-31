@@ -45,7 +45,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Bambu Lab Integration"
-@Field static final String APP_VERSION   = "1.0.3"
+@Field static final String APP_VERSION   = "1.0.4"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/168025"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -1152,180 +1152,213 @@ String getAccessCode(String dni) {
 
 @Field static final String DEFAULT_TIP_TOPIC = "modes"
 
-/** Fields: id, label, title, group, icon (PrimeIcons), body; optional checklist, warning, append. */
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
+        // ---------- Getting started ----------
         [id: "modes", label: "Monitor or control", title: "Monitor only or Monitor and control?", group: "Getting started", icon: "pi-sliders-h",
-            body: "<p>Each printer has its own mode, set on its <b>Edit Printer</b> page. Most people want <b>Monitor only</b>: Hubitat sees everything, and you keep printing and controlling from the Bambu apps as usual.</p>" +
-                "<p><b>Monitor and control</b> adds Pause, Resume, speed and optional Stop from Hubitat. Bambu's firmware only accepts those from its own software unless <b>Developer Mode</b> is on (printer: <b>Settings, LAN Only</b>), and Developer Mode takes the printer off Bambu Cloud.</p>",
-            checklist: [
-                [title: "Monitor only (default)", detail: "Print state, progress, time left, temperatures, AMS, door, errors, a dashboard tile and the chamber light. Bambu Cloud, Bambu Handy and printing from anywhere keep working. Nothing to change on the printer."],
-                [title: "With control you lose", detail: "Bambu Cloud: the Bambu Handy app, remote printing and monitoring away from home, and cloud print history."],
-                [title: "With control you keep", detail: "Bambu Studio and OrcaSlicer on your home network, and printing from the printer's screen."],
-                [title: "Allow Stop", detail: "Off by default, even in control mode. Stop cancels the print for good, so only turn it on if you trust every rule, dashboard and voice assistant that can reach the printer."],
-                [title: "Not sure?", detail: "Start with Monitor only. You can switch any time; nothing else needs redoing."]
+            intro: "Each printer has its own mode, on its <b>Edit Printer</b> page. Not sure? Start with Monitor only. You can switch any time.",
+            rows: [
+                [lbl("Monitor only"), "Hubitat sees everything. The Bambu apps keep working.", "This is the default, and you don't change anything on the printer. You can also turn the chamber light on and off."],
+                [lbl("Monitor and control"), "Adds Pause, Resume, speed and optional Stop", "Needs <b>Developer Mode</b> on the printer: Settings, LAN Only."],
+                [lbl("Allow Stop"), "Off by default, even with control on", "Stop cancels the print for good. Only turn it on if you trust every rule, dashboard and voice assistant that can reach the printer."]
             ],
-            warning: "If Developer Mode is off, the printer refuses Printer Control. The log says whether each command took, and monitoring and the light keep working either way."],
+            note: ["warn", "<b>Developer Mode takes the printer off Bambu Cloud.</b> You lose Bambu Handy, printing and watching from away, and cloud print history."],
+            more: "<b>What you keep with control on:</b> Bambu Studio and OrcaSlicer on your home network, and printing from the printer's screen.<br><br>" +
+                "<b>Why Developer Mode?</b> Without it, Bambu's firmware only takes those commands from its own software, so the printer refuses them. The log says whether each command worked. Monitoring and the light work either way.<br><br>" +
+                "<b>What you can see:</b> print state, progress, time left, temperatures, AMS, door, errors and a dashboard tile."],
         [id: "setup", label: "Setup", title: "Adding a printer", group: "Getting started", icon: "pi-cog",
-            body: "<p><b>Before you start</b>, have these ready:</p><ul>" +
-                "<li><b>LAN access code:</b> on the printer under <b>Settings, Network</b> (<b>WLAN</b> on some models). Just read it: you don't need to turn on LAN Only. Sign in with Bambu can fill it in for you.</li>" +
-                "<li><b>Serial number:</b> Find printers fills it in. Adding by hand? It's on the printer under <b>Settings, Device</b>, or in Bambu Handy under the printer's device info.</li>" +
-                "<li><b>Same network:</b> the printer and your hub on the same network. Guest and IoT networks often keep them apart.</li>" +
-                "<li><b>Nothing to change on the printer</b> for Monitor only. Control needs Developer Mode (see Monitor or control).</li></ul>" +
-                "<p><b>Then:</b></p><ol>" +
-                "<li>Tap <b>Find printers</b>, then <b>Add</b> next to your printer. Its name, IP address and serial fill in.</li>" +
-                "<li>Enter the <b>access code</b> (or let Sign in with Bambu fill it) and tap <b>Save printer</b>.</li>" +
-                "<li>It connects within a few seconds and adds its AMS units and light.</li></ol>" +
-                "<p>Not found? Tap <b>Add by hand</b> and enter the name, IP address, access code and serial.</p>"],
+            intro: "Have the printer on, and on the same network as your hub.",
+            rows: [
+                [num(1), "Tap Find printers, then Add", "The name, IP address and serial number fill in."],
+                [num(2), "Enter the access code", "It's on the printer under Settings, Network (WLAN on some models). Just read it. You don't need to turn on LAN Only."],
+                [num(3), "Tap Save printer", "It connects in a few seconds and adds its AMS units and light."]
+            ],
+            note: ["info", "<b>Not found?</b> Tap <b>Add by hand</b> and enter the name, IP address, access code and serial number."],
+            more: "<b>Serial number:</b> on the printer under Settings, Device, or in Bambu Handy under the printer's device info.<br><br>" +
+                "<b>Don't want to type the code?</b> Sign in with Bambu can fill it in for you.<br><br>" +
+                "<b>Network:</b> guest and IoT networks often keep the printer and hub apart."],
         [id: "find", label: "Finding printers", title: "Finding your printer", group: "Getting started", icon: "pi-search",
-            body: "<p>Tap <b>Find printers</b> to search your network for about 10 seconds. Printers you've already added are marked <b>Already added</b>.</p>" +
-                "<p><b>None found?</b> Check that the printer is on and on the same network as your hub (guest and IoT networks often block discovery), then tap <b>Search again</b>. " +
-                "You can also enter the IP by hand. It's on the printer screen under Settings, Network.</p>" +
-                "<p><b>IP changed?</b> No action needed. The integration finds the printer by its serial number and reconnects on its own. " +
-                "How long it waits and searches is under <b>Quick Settings, Finding printers</b>; the defaults suit most networks.</p>" +
-                "<p>What each status on the printer's card means is under <b>Connection status</b>.</p>",
-            warning: "Tip: reserving the printer's IP in your router keeps the address from changing."],
+            intro: "<b>Find printers</b> searches your network for about 10 seconds.",
+            rows: [
+                [lbl("Already added"), "You have that one", "Nothing to do."],
+                [lbl("None found"), "Check the printer is on, then Search again", "It has to be on the same network as your hub. Guest and IoT networks often block it. You can also enter the IP by hand."],
+                [lbl("IP changed"), "It finds the printer by itself", "It searches by serial number and reconnects."]
+            ],
+            note: ["info", "Reserving the printer's IP in your router keeps the address from changing."],
+            more: "The printer's IP is on its screen under Settings, Network.<br><br>" +
+                "How long it waits and searches is under <b>Quick Settings, Finding printers</b>. The defaults suit most networks.<br><br>" +
+                "What each status on the printer's card means is under <b>Connection status</b>."],
         [id: "cloud", label: "Sign in with Bambu", title: "Access codes from your Bambu account", group: "Getting started", icon: "pi-cloud",
-            body: "<p>Optional. Set <b>Access codes</b> to <b>Sign in with Bambu</b>, open <b>Bambu account</b> and sign in. Bambu emails a code the first time.</p>" +
-                "<p>After that, <b>Find printers</b> fills in each printer's access code too, so <b>Add</b> then <b>Save printer</b> is all it takes. " +
-                "A printer added by hand gets its serial from your account too, and <b>Edit Printer</b> lets you pick it from your account's printers.</p>",
-            checklist: [
-                [title: "What it's used for", detail: "Only to read your printers' access codes and serials. Monitoring stays on your own network, and Monitor only or control works the same."],
-                [title: "Your password", detail: "Never saved. Only Bambu's sign-in token is kept, and Sign out removes it."],
-                [title: "Code changed on the printer", detail: "If a printer rejects its code, the app gets the current one from Bambu and reconnects on its own."],
-                [title: "Signed up with Google or Apple", detail: "Set a Bambu password first: in Bambu Handy, tap the person icon, then Account Security, Change Password."],
-                [title: "Sign-in expired", detail: "Bambu's sign-in runs out after a while. Codes already filled in keep working; sign in again to fill in new ones or refresh a changed one."]
-            ]],
+            intro: "Optional. Sign in once, and access codes fill in by themselves.",
+            rows: [
+                [num(1), "Set Access codes to Sign in with Bambu", "Then open <b>Bambu account</b>."],
+                [num(2), "Sign in", "Bambu emails you a code the first time."],
+                [num(3), "Add your printers", "Find printers, <b>Add</b>, <b>Save printer</b>. That's it."]
+            ],
+            note: ["ok", "Your password is never saved. Monitoring stays on your own network."],
+            more: "<b>What it's used for:</b> only to read your printers' access codes and serial numbers. Adding by hand or in <b>Edit Printer</b>, you can also get the serial from your account.<br><br>" +
+                "<b>What's kept:</b> Bambu's sign-in token. <b>Sign out</b> removes it.<br><br>" +
+                "<b>Code changed on the printer?</b> The app gets the new one from Bambu and reconnects.<br><br>" +
+                "<b>Signed up with Google or Apple?</b> Set a Bambu password first. In Bambu Handy, tap the person icon, then Account Security, Change Password.<br><br>" +
+                "<b>Sign-in expired?</b> It runs out after a while. Codes already filled in keep working. Sign in again to fill in new ones or refresh a changed one."],
         [id: "models", label: "Supported models", title: "Supported printers", group: "Getting started", icon: "pi-check-circle",
-            body: "<p>Any Bambu Lab printer that takes a LAN access code should work: the X, P, A and H series.</p>",
-            checklist: [
-                [title: "Tested", detail: "H2D, with an AMS and an AMS HT, using Bambu RFID spools and third-party spools."],
-                [title: "Confirmed by users", detail: "P1S (without an AMS)."],
-                [title: "Should work, not tested yet", detail: "H2S, H2D Pro, X1, P1P, A1 and A1 mini. Newer: P2S, X2D and A2L. All except the X1 and H2 series get a full status at most every 5 minutes, automatically from the model (see Status updates)."],
-                [title: "Tool changers, not tested yet", detail: "H2C, H3C and P3C should connect and show print status, progress and errors. Temperatures for each tool and the AMS 3H slots may not show correctly yet, so Diagnostics reports from these help the most."],
-                [title: "Every model needs its serial", detail: "The integration listens only for your printer's own reports, which the P1 and A1 series require. Find printers and Sign in with Bambu fill it in."],
-                [title: "Help confirm yours", detail: "If your model isn't on the tested list, tap Diagnostics on the printer device and post the report in the community thread, even if everything works. Confirmed models are added to this list."],
-                [title: "Something looks wrong", detail: "Set Log level to Full, let it run through a check or a print, then tap Diagnostics and post both in the community thread."]
-            ]],
+            intro: "Any Bambu Lab printer with a LAN access code should work.",
+            rows: [
+                [pill("Tested", "green"), "H2D", "With an AMS and an AMS HT, using Bambu spools and third-party ones."],
+                [pill("Confirmed by a user", "green"), "P1S", "Without an AMS."],
+                [pill("Should work", "blue"), "H2S, H2D Pro, X1, P1P, A1, A1 mini, P2S, X2D, A2L", "Not tested yet."],
+                [pill("Partly", "amber"), "H2C, H3C, P3C (tool changers)", "Not tested yet. Print status, progress and errors should work. Each tool's temperature and the AMS 3H slots may not be right."]
+            ],
+            note: ["info", "<b>Have one that isn't tested?</b> Tap <b>Diagnostics</b> on the printer device and post the report in the community thread, even if everything works."],
+            more: "<b>Slower full status:</b> all except the X1 and H2 series get one at most every 5 minutes. It's set automatically from the model (see Status updates).<br><br>" +
+                "<b>Every model needs its serial number.</b> The integration only listens for your printer's own reports, which the P1 and A1 series require. Find printers and Sign in with Bambu fill it in.<br><br>" +
+                "<b>Something looks wrong?</b> Set Log level to Full, let it run through a check or a print, then tap Diagnostics and post both."],
+
+        // ---------- How it works ----------
         [id: "updates", label: "Status updates", title: "How status stays up to date", group: "How it works", icon: "pi-refresh",
-            body: "<p>X1 and H2 printers send an 8 KB status every second while printing. Over a long print that adds up, so the integration stays connected but only listens for one status per check:</p>",
-            checklist: [
-                [title: "Printing", detail: "Every 30 seconds (the printer device's Preferences, from 15 seconds to 2 minutes). A finished print or an error shows up within that time."],
-                [title: "Idle", detail: "Every 15 minutes, like a health check (5 minutes to 1 hour in Preferences). A print that starts shows up within that time."],
-                [title: "After a command", detail: "Right away, to pick up the printer's answer."],
-                [title: "Refresh", detail: "Tap Refresh on the printer device for a status now."],
-                [title: "P1 and A1 series", detail: "These printers lag if asked for a full status too often, so they get one at most every 5 minutes. The checks in between listen for 5 seconds and pick up what changed, so progress and temperatures stay current, but a finished or paused print can take up to 5 minutes to show. Refresh always gets a full status. This switches on by itself from the model the printer reports."]
-            ]],
+            intro: "The app stays connected and checks the printer on a schedule. Want it now? Tap <b>Refresh</b> on the printer device.",
+            rows: [
+                [lbl("Printing"), "Every 30 seconds", "Can be 15 seconds to 2 minutes."],
+                [lbl("Idle"), "Every 15 minutes", "Can be 5 minutes to 1 hour. A new print shows up within that time."],
+                [lbl("After a command"), "Right away", "To pick up the printer's answer."]
+            ],
+            note: ["info", "<b>P1 and A1 series:</b> a finished or paused print can take up to 5 minutes to show."],
+            more: "You can change both times in the printer device's Preferences.<br><br>" +
+                "<b>Why not live?</b> X1 and H2 printers send an 8 KB status every second while printing. That adds up over a long print, so the app only listens for one per check.<br><br>" +
+                "<b>P1 and A1 series:</b> these lag if asked for a full status too often, so they get one at most every 5 minutes. The checks in between listen for 5 seconds and pick up what changed, so progress and temperatures stay current. " +
+                "Refresh always gets a full status. This turns on by itself from the model the printer reports."],
         [id: "events", label: "Events and history", title: "Events and device history", group: "How it works", icon: "pi-chart-bar",
-            body: "<p>Every change to an attribute is an event, and the hub keeps a history of them. To keep that history small, values that change " +
-                "steadily during a print are reported in steps:</p>",
-            checklist: [
-                [title: "progress", detail: "Every 2%, plus 0 and 100 exactly."],
-                [title: "timeRemaining", detail: "Every 10 minutes, then every 5 in the last hour."],
-                [title: "ETA", detail: "Set when the print starts and moved only when the estimate shifts by 10 minutes or more, or in the last 10 minutes. It's checked on every status, so it stays right."],
-                [title: "elapsedTime", detail: "Every 15 minutes."],
-                [title: "currentLayer", detail: "Every 5 layers."],
-                [title: "Temperatures", detail: "Only at temperature or off, in 5° steps (see Temperatures)."],
-                [title: "wifiSignal", detail: "Changes of 10 dBm or more, at most every 15 minutes. Turn off Report Wi-Fi signal in the printer device's Preferences to stop it."],
-                [title: "Tile", detail: "Redraws when what it shows changes. An idle heater shows off, so a cooling nozzle doesn't redraw it."]
+            intro: "Numbers that change all through a print are reported in steps, so your hub's history stays small.",
+            rows: [
+                [lbl("progress"), "Every 2%", "Plus exactly 0 and 100."],
+                [lbl("timeRemaining"), "Every 10 minutes", "Every 5 in the last hour."],
+                [lbl("elapsedTime"), "Every 15 minutes", "How long it's been printing."],
+                [lbl("currentLayer"), "Every 5 layers", "The layer it's on."],
+                [lbl("ETA"), "When it moves by 10 minutes or more", "And in the last 10 minutes."]
             ],
-            warning: "Print state, stage, door, errors, the active tray and heater status are always reported right away, so rules react immediately."],
+            note: ["ok", "Print state, stage, door, errors, the active tray and heater status always report right away, so rules react immediately."],
+            more: "<b>ETA</b> is set when the print starts and checked on every status, so it stays right.<br><br>" +
+                "<b>Temperatures:</b> only at temperature or off, in 5° steps (see Temperatures).<br><br>" +
+                "<b>wifiSignal:</b> changes of 10 dBm or more, at most every 15 minutes. To stop it, turn off <b>Report Wi-Fi signal</b> in the printer device's Preferences.<br><br>" +
+                "<b>Dashboard tile:</b> redraws when something it shows changes. An idle heater shows off, so a cooling nozzle doesn't redraw it."],
         [id: "temps", label: "Temperatures", title: "Heater status and temperatures", group: "How it works", icon: "pi-sun",
-            body: "<p>Each heater has a <b>status</b> and a <b>temperature</b>. The status is <i>Heating to 220°</i>, <i>At temp</i>, <i>Cooling</i> or <i>Off</i>. " +
-                "The temperature only updates once the heater is at temperature or off, in 5° steps, so a warm-up doesn't send a burst of events.</p>" +
-                "<p>Dual-nozzle printers (H2D) have <b>rightNozzle</b> and <b>leftNozzle</b> attributes, and the tile shows <b>R</b> and <b>L</b>. Other printers have <b>nozzle</b>.</p>" +
-                "<p>Temperatures are in Celsius to match the printer. To follow the hub's units instead, open the printer device and change <b>Temperature units</b> under Preferences. The 5° step is there too.</p>"],
+            intro: "Each heater has a status and a temperature. The status is one of these:",
+            rows: [
+                [lbl("Heating to 220°"), "Warming up", "The temperature waits until it gets there."],
+                [lbl("At temp"), "Ready", "The temperature updates in 5° steps."],
+                [lbl("Cooling"), "On its way down", "The temperature waits until it's off."],
+                [lbl("Off"), "Not heating", "The temperature updates in 5° steps."]
+            ],
+            note: ["info", "Shows Celsius, like the printer. To use your hub's units, change <b>Temperature units</b> in the printer device's Preferences."],
+            more: "Waiting during a warm-up keeps it from sending a burst of events. The 5° step is in Preferences too.<br><br>" +
+                "<b>Two nozzles (H2D):</b> the attributes are <b>rightNozzle</b> and <b>leftNozzle</b>, and the tile shows <b>R</b> and <b>L</b>. Other printers have <b>nozzle</b>."],
         [id: "filament", label: "AMS and filament", title: "AMS slots and filament left", group: "How it works", icon: "pi-palette",
-            body: "<p>Each AMS slot on the printer card shows the filament color and, when the AMS knows it, how much is left. " +
-                "The amount comes from the AMS itself. Hubitat shows what the printer reports.</p>",
-            checklist: [
-                [title: "How the AMS knows", detail: "It reads the spool's Bambu RFID tag and measures how far the spool turns. That needs Remaining Filament Estimation (Update Remaining Capacity on some firmware) turned on in the AMS settings on the printer. A newly read spool starts at a full 1 kg and settles as it's used."],
-                [title: "No amount shown", detail: "The spool has no Bambu tag (most third-party spools), or the AMS hasn't estimated it yet. Bambu Handy may still show a dial for these, but it doesn't come from the AMS."],
-                [title: "0% in orange", detail: "A Bambu spool that's nearly out. The AMS reports 0% well before the spool is completely empty."],
-                [title: "Getting an estimate", detail: "On the printer screen, unload the slot, tap the spool and choose Re-read. The AMS can't re-read while that filament is loaded into the nozzle or during a print."],
-                [title: "Third-party spools", detail: "A tag taken from an empty Bambu spool works, and tells the printer that tag's filament type and color. Other RFID tags aren't read."],
-                [title: "Empty slots", detail: "A slot is empty when the AMS reports no filament or its filament sensor says nothing is loaded, so a runout counts even if the tag is still read."],
-                [title: "Names match the printer", detail: "AMS units are AMS A, AMS B and so on, and the circled number is the slot, so AMS A ③ is A3 on the printer screen. An AMS HT holds one spool, so it's AMS HT A with no slot number. activeTray uses the same names (AMS A2, AMS HT A)."],
-                [title: "Letters out of order?", detail: "Bambu letters units by how they're connected, and the printer's Arrange option can change that. If Hubitat shows A where the screen shows B, post it in the community thread."]
+            intro: "Each slot shows the filament's color and, when the AMS knows it, how much is left.",
+            rows: [
+                [lbl("A percent"), "The AMS's own estimate", "It reads the Bambu tag on the spool and measures how far the spool turns."],
+                [lbl("No percent"), "No Bambu tag, or no estimate yet", "Most third-party spools don't have one."],
+                [pill("0%", "amber"), "Nearly out", "The AMS says 0% well before the spool is really empty."],
+                [lbl("AMS A ③"), "Slot 3 on AMS A", "It's A3 on the printer's screen."]
             ],
-            warning: "Low filament warning at (printer device Preferences, 10% by default) sets when a slot shows in orange and appears in lowSlots."],
+            note: ["info", "<b>Missing the percent on a Bambu spool?</b> On the printer, unload the slot, tap the spool and choose <b>Re-read</b>."],
+            more: "<b>Turn it on in the printer:</b> the AMS settings need <b>Remaining Filament Estimation</b> (Update Remaining Capacity on some firmware). A new spool starts at a full 1 kg and settles as it's used.<br><br>" +
+                "<b>Re-read</b> doesn't work during a print, or while that filament is loaded in the nozzle.<br><br>" +
+                "<b>Low filament warning at</b> (printer device Preferences, 10% by default) sets when a slot turns orange and shows up in <b>lowSlots</b>.<br><br>" +
+                "<b>Third-party spools:</b> a tag from an empty Bambu spool works, but the printer will think it's that tag's type and color. Other RFID tags aren't read. Bambu Handy may still show a dial for these, but it doesn't come from the AMS.<br><br>" +
+                "<b>Empty slots:</b> a slot is empty when the AMS reports no filament or its sensor says nothing is loaded, so a runout counts even if the tag is still read.<br><br>" +
+                "<b>AMS HT</b> holds one spool, so it's AMS HT A with no slot number. <b>activeTray</b> uses the same names, like AMS A2.<br><br>" +
+                "<b>Letters don't match the screen?</b> Bambu letters units by how they're connected, and the printer's <b>Arrange</b> option can change that. Post it in the community thread."],
         [id: "errortext", label: "Error descriptions", title: "Error descriptions and internet access", group: "How it works", icon: "pi-globe",
-            body: "<p>When something goes wrong, the printer only sends a code like <b>HMS_0300_0100_0001_0001</b>. " +
-                "<b>Error descriptions</b> (Quick Settings, off by default) turns those codes into plain English, like " +
-                "<i>The heatbed temperature is abnormal</i>, with a link to that code's Bambu Lab Wiki page.</p>" +
-                "<p>It's off by default so nothing leaves your hub unless you choose it. Your rules work the same either way: " +
-                "<b>errorCodes</b>, <b>errorCount</b> and <b>printState</b> don't depend on it.</p>",
-            checklist: [
-                [title: "Off (default)", detail: "Nothing is fetched. errorText shows the code, and the log links to Bambu's code list, where you can look the code up yourself."],
-                [title: "On", detail: "The first time a code appears, the printer device reads one small file (one per printer module, a few KB) from this integration's HMS folder on GitHub, keeps the line for that code and drops the rest."],
-                [title: "Errors and notices", detail: "Each HMS code carries its severity. When the third block is 0003 (like HMS_0700_2000_0003_0002) it's info only: the log says printer notice instead of printer error, and the card shows it without the warning color. Notices still count in errorCodes and errorCount, since some are worth a rule, like possible spaghetti."],
-                [title: "Same code, different model", detail: "Some codes mean different things on different printers. You get your model's wording when Bambu has one."],
-                [title: "No description from Bambu", detail: "Bambu publishes some codes with no text. The integration says so, and says if the code is info only."],
-                [title: "What's sent", detail: "A plain request for that file, the same as opening it in a browser. No serial, access code, account or other details about you or your printers. Most days no request is made at all."],
-                [title: "Who sees it", detail: "GitHub, which sees your hub's public IP address as with any download. The developer doesn't see who downloads it. Nothing goes to Bambu."],
-                [title: "What's kept", detail: "Only the matching line, in the hub's memory: no database writes, at most 40 codes, cleared on reboot. Text for errors still showing is read again after a reboot."],
-                [title: "What comes back", detail: "Text only. The driver reads it as data and never runs it."],
-                [title: "Where the text comes from", detail: "The ha-bambulab project's English error list (MIT license), the same text Home Assistant users see. New codes are added to the HMS folder as ha-bambulab adds them, with no update needed on your hub."],
-                [title: "Hub blocked from the internet?", detail: "Leave it off. With it on, the lookup just fails quietly and you get the code, the same as off."]
+            intro: "The printer only sends a code when something goes wrong. <b>Error descriptions</b>, in Quick Settings, turns it into plain English.",
+            rows: [
+                [pill("Off", "gray"), "HMS_0300_0100_0001_0001", "The default. Nothing is looked up online. The log links to Bambu's code list."],
+                [pill("On", "green"), "The heatbed temperature is abnormal", "With a link to that code's Bambu Lab Wiki page."],
+                [lbl("Printer notice"), "Info only, not an error", "Shows without the warning color. It still counts in errorCodes and errorCount."]
             ],
-            warning: "The only other time this integration goes online is Sign in with Bambu, if you choose it, to read your printers' access codes from your Bambu account. Monitoring and control always stay on your network."],
+            note: ["ok", "Your rules work the same either way."],
+            more: "<b>What happens when it's on:</b> the first time a code shows up, the printer device reads one small file from this integration's HMS folder on GitHub and keeps the line for that code. Most days it asks for nothing.<br><br>" +
+                "<b>Who sees it:</b> GitHub sees your hub's public IP address, like any download. No serial number, access code or account is sent. Nothing goes to Bambu, and the developer doesn't see who downloads it.<br><br>" +
+                "<b>What's kept:</b> only the matching lines, in the hub's memory, up to 40 codes. They clear on a reboot, and errors still showing are read again. It's text only, and never run as code.<br><br>" +
+                "<b>Notices:</b> an HMS code with 0003 in its third block is info only. Some are still worth a rule, like possible spaghetti, so they're counted.<br><br>" +
+                "<b>Different models:</b> some codes mean different things on different printers. You get your model's wording when Bambu has one.<br><br>" +
+                "<b>No description from Bambu:</b> Bambu publishes some codes with no text.<br><br>" +
+                "<b>Where the text comes from:</b> the ha-bambulab project's English list (MIT license), the same text Home Assistant users see. New codes are added there with no update needed on your hub.<br><br>" +
+                "<b>Hub blocked from the internet?</b> Leave it off. With it on, you'd just get the code, the same as off.<br><br>" +
+                "<b>Anything else online?</b> Only Sign in with Bambu, if you use it."],
+
+        // ---------- Using it ----------
         [id: "rules", label: "Rules and dashboards", title: "Rules and dashboards", group: "Using it", icon: "pi-bolt",
-            body: "<p>Some ideas:</p>",
-            checklist: [
-                [title: "Planned pause", detail: "A pause added in the slicer (filament swap, magnets, inserts): pauseType becomes planned. pauseType is user when paused from an app or the screen, and problem for a runout or fault. stage says why, like Paused by G-code."],
-                [title: "Print finished", detail: "printState becomes Finished: notify, or turn off the enclosure fan."],
-                [title: "Print failed or error", detail: "printState becomes Failed, or errorCount above 0. With Error descriptions on, errorText says what's wrong in plain English and the card links each code to the Bambu Lab Wiki."],
-                [title: "Door opened", detail: "door becomes open (H2D and printers with a door sensor). In Rule Machine it's under Custom Attribute. The printer's own \"front door is open\" notice isn't counted as an error, so errorCount rules don't fire when you check a print."],
-                [title: "What printed last", detail: "lastPrint keeps the last finished or failed file. currentPrint is the job printing now, or Not printing."],
-                [title: "Needs a new spool", detail: "stage becomes Paused: filament runout. This only happens when the print stops and waits for you. If AMS auto refill switches to a matching spool, the print keeps going, stage doesn't change and you only get a notice."],
-                [title: "AMS slot empty", detail: "On the AMS device, emptySlots changes from none: a spool was pulled or ran out. It lists the slots, like 2, 4."],
-                [title: "Filament low", detail: "lowSlots changes from none: a slot is at or below Low filament warning (printer device Preferences, 10% by default). Needs a Bambu RFID tag on the spool."],
-                [title: "Firmware update", detail: "firmwareUpdate becomes available. Update from the printer or the Bambu apps."],
-                [title: "Ready to print", detail: "bedStatus becomes At temp."],
-                [title: "Dashboard", detail: "Add the printer as an Attribute tile and pick tile: state, file, progress bar, layers, time left and temperatures."]
-            ]],
-        [id: "status", label: "Connection status", title: "What the printer's status means", group: "Troubleshooting", icon: "pi-circle",
-            body: "<p>Each printer's card on the main page, and its Edit Printer page, show its connection status.</p>",
-            checklist: [
-                [title: "Connected", detail: "Working normally."],
-                [title: "Connecting or Reconnecting", detail: "Retrying, normal for a minute after a hub or printer restart."],
-                [title: "Waiting for printer", detail: "Connected, but no status yet. Most often the serial in the app isn't this printer's: check it against Settings, Device on the printer."],
-                [title: "Serial needed", detail: "No serial number, so it can't connect. Tap Edit Printer and enter it, or pick it from your Bambu account."],
-                [title: "Access code rejected", detail: "The code changes when the printer's network settings are reset or the code is refreshed. With Sign in with Bambu, the app updates it on its own. Otherwise read it again on the printer and update it on Edit Printer."],
-                [title: "No access code", detail: "Enter it on Edit Printer."],
-                [title: "Searching", detail: "Looking for the printer on the network, in case its IP changed."],
-                [title: "Offline", detail: "Not found, still checking in the background."],
-                [title: "Offline, search stopped", detail: "Not found for a while (Quick Settings, Finding printers). Tap Search now on the printer's card to try again."]
-            ]],
-        [id: "trouble", label: "Troubleshooting", title: "Troubleshooting", group: "Troubleshooting", icon: "pi-wrench",
-            body: "<p><b>Stuck on Reconnecting, Waiting or Offline?</b> Check these in order:</p><ol>" +
-                "<li><b>Serial:</b> on Edit Printer, filled in and matching the printer (Settings, Device).</li>" +
-                "<li><b>Access code:</b> still the one on the printer (Settings, Network). It changes if the printer's network settings are reset.</li>" +
-                "<li><b>Network:</b> printer and hub on the same network, and nothing blocking port 8883 between them. Guest and IoT networks and VLANs are the usual cause.</li>" +
-                "<li><b>Printer awake:</b> on and connected to Wi-Fi. Tap Refresh on the card after it wakes.</li></ol>" +
-                "<p>Running Home Assistant, Bambu Studio, OrcaSlicer or Bambu Handy at the same time is fine.</p>",
-            checklist: [
-                [title: "Command refused", detail: "In Monitor only that's on purpose. In Monitor and control, turn on Developer Mode on the printer. The light works either way."],
-                [title: "Light came back on", detail: "The printer turns its light on when a print finishes. That's the printer, not Hubitat."],
-                [title: "Errors show only a code", detail: "Error descriptions is off (the default). Turn it on in Quick Settings for plain-English text, or look the code up on the Bambu Lab Wiki (see Error descriptions)."],
-                [title: "Error with no description, even with it on", detail: "Bambu publishes some codes with no text, or added one the table doesn't have yet. Info only means nothing to fix. Otherwise post the code in the community thread."],
-                [title: "Other models", detail: "Tested on the H2D and confirmed on a P1S. The others should work but haven't been tested yet (see Supported models). If something looks off, tap Diagnostics on the printer device and post the report in the community thread."],
-                [title: "Still stuck", detail: "Set Log level to Full, tap Refresh on the card, then tap Diagnostics on the printer device. Post the logs and the report in the community thread."]
-            ]],
-        [id: "logging", label: "Logging", title: "Log levels", group: "Troubleshooting", icon: "pi-list",
-            body: "<p>One <b>Log level</b> in the app covers the app, every printer, light and AMS device. All of it shows under the app in <b>Logs</b>, labeled by device.</p>",
-            checklist: [
-                [title: "Errors Only (default)", detail: "Problems only, like a rejected access code, a printer staying offline, or printer errors. Printer notices show too."],
-                [title: "Normal", detail: "Adds connections, print state changes, commands and filament changes."],
-                [title: "Full", detail: "Everything, including every report from the printer. Turns itself back to Errors Only after 30 minutes."]
+            intro: "What to trigger on. Most of these are under <b>Custom Attribute</b> in Rule Machine.",
+            rows: [
+                [lbl("Print finished"), "printState becomes Finished", "Send a message, or turn off the enclosure fan."],
+                [lbl("Print failed"), "printState becomes Failed", "Or errorCount goes above 0."],
+                [lbl("Needs a new spool"), "stage becomes Paused: filament runout", "Only when the print stops and waits for you."],
+                [lbl("Filament low"), "lowSlots changes from none", "On the AMS device. Needs a Bambu tag on the spool."],
+                [lbl("Slot empty"), "emptySlots changes from none", "On the AMS device. It lists the slots, like 2, 4."],
+                [lbl("Door opened"), "door becomes open", "H2D and other printers with a door sensor."],
+                [lbl("Bed is ready"), "bedStatus becomes At temp", "Ready to print."],
+                [lbl("Firmware update"), "firmwareUpdate becomes available", "Update from the printer or the Bambu apps."]
             ],
-            warning: "Diagnostics writes its report whatever the log level, so you don't need Full logging for it."],
+            note: ["info", "<b>For a dashboard:</b> add the printer as an Attribute tile and pick <b>tile</b>. It shows state, file, progress, layers, time left and temperatures."],
+            more: "<b>Why did it pause?</b> <b>pauseType</b> is <i>planned</i> for a pause added in the slicer (filament swap, magnets, inserts), <i>user</i> when paused from an app or the screen, and <i>problem</i> for a runout or fault. <b>stage</b> says why, like Paused by G-code.<br><br>" +
+                "<b>AMS auto refill:</b> if it switches to a matching spool, the print keeps going, stage doesn't change, and you only get a notice.<br><br>" +
+                "<b>What's wrong, in words:</b> with Error descriptions on, <b>errorText</b> says it in plain English.<br><br>" +
+                "<b>Opening the door</b> isn't counted as an error, so errorCount rules don't fire when you check a print.<br><br>" +
+                "<b>File names:</b> <b>currentPrint</b> is the job printing now, or Not printing. <b>lastPrint</b> keeps the last one that finished or failed.<br><br>" +
+                "<b>Filament low</b> uses <b>Low filament warning at</b> in the printer device's Preferences, 10% by default."],
+
+        // ---------- Troubleshooting ----------
+        [id: "status", label: "Connection status", title: "What the printer's status means", group: "Troubleshooting", icon: "pi-circle",
+            intro: "It's on the printer's card on the main page, and on its Edit Printer page.",
+            rows: [
+                [pill("Connected", "green"), "Working", "Nothing to do."],
+                [pill("Connecting", "gray") + " " + pill("Reconnecting", "gray"), "Trying again", "Normal for a minute after the hub or printer restarts."],
+                [pill("Searching", "gray"), "Looking for the printer", "In case its IP changed."],
+                [pill("Waiting for printer", "amber"), "Connected, but no status yet", "Usually the wrong serial number. Check it against Settings, Device on the printer."],
+                [pill("Serial needed", "amber"), "It can't connect without one", "Tap <b>Edit Printer</b> and enter it, or pick it from your Bambu account."],
+                [pill("No access code", "amber"), "It can't connect without one", "Enter it on <b>Edit Printer</b>."],
+                [pill("Access code rejected", "amber"), "The code changed", "Read it again on the printer and update it on <b>Edit Printer</b>. Sign in with Bambu does this for you."],
+                [pill("Offline", "amber"), "Not found, still checking", "Make sure the printer is on."],
+                [pill("Offline, search stopped", "amber"), "Not found for a while", "Tap <b>Search now</b> on the printer's card."]
+            ],
+            more: "The access code changes when the printer's network settings are reset or the code is refreshed.<br><br>How long it searches is under <b>Quick Settings, Finding printers</b>."],
+        [id: "trouble", label: "Troubleshooting", title: "Troubleshooting", group: "Troubleshooting", icon: "pi-wrench",
+            intro: "Stuck on Reconnecting, Waiting or Offline? Check these in order.",
+            rows: [
+                [num(1), "Serial number", "Filled in on <b>Edit Printer</b>, and the same as the printer's (Settings, Device)."],
+                [num(2), "Access code", "Still the one on the printer (Settings, Network)."],
+                [num(3), "Network", "Printer and hub on the same one, with nothing blocking port 8883. Guest networks, IoT networks and VLANs are the usual cause."],
+                [num(4), "Printer awake", "On, and connected to Wi-Fi. Then tap <b>Refresh</b> on its card."]
+            ],
+            note: ["info", "<b>Still stuck?</b> Set Log level to Full, tap Refresh, then tap <b>Diagnostics</b> on the printer device. Post both in the community thread."],
+            more: "<b>Command refused:</b> in Monitor only, that's on purpose. In Monitor and control, turn on Developer Mode on the printer. The light works either way.<br><br>" +
+                "<b>Light came back on:</b> the printer turns it on when a print finishes. That's not Hubitat.<br><br>" +
+                "<b>Errors show only a code:</b> turn on <b>Error descriptions</b> in Quick Settings, or look the code up on the Bambu Lab Wiki.<br><br>" +
+                "<b>Error with no description, even with it on:</b> Bambu has no text for it, or it's too new. Info only means nothing to fix. Otherwise post the code in the community thread.<br><br>" +
+                "<b>Other apps:</b> running Home Assistant, Bambu Studio, OrcaSlicer or Bambu Handy at the same time is fine."],
+        [id: "logging", label: "Logging", title: "Log levels", group: "Troubleshooting", icon: "pi-list",
+            intro: "One setting in the app covers every printer, light and AMS. It all shows under the app in <b>Logs</b>.",
+            rows: [
+                [pill("Errors Only", "red"), "Only when something's wrong", "The default. Printer notices show too."],
+                [pill("Normal", "gray"), "Errors, plus things worth knowing", "Connections, print state changes, commands and filament changes."],
+                [pill("Full", "amber"), "Everything", "Goes back to Errors Only after 30 minutes."]
+            ],
+            note: ["info", "You don't need Full for Diagnostics. It always writes its report."]],
         [id: "diag", label: "Diagnostics", title: "Sending a diagnostics report", group: "Troubleshooting", icon: "pi-file",
-            body: "<p>Tap <b>Diagnostics</b> on the printer device. About 10 seconds later one block appears in the logs from <b>DIAGNOSTICS</b> to <b>END</b>, " +
-                "whatever the log level. Copy all of it into your forum post.</p>" +
-                "<p>It has the integration version and settings, the printer's model and firmware (with each AMS and module), the connection, " +
-                "and the printer's raw status: print state, errors, every AMS slot, external spools, nozzles, lights and door. " +
-                "It never includes your LAN access code, and serials are shortened. It doesn't change anything on the printer.</p>"]
+            rows: [
+                [num(1), "Tap Diagnostics", "On the printer device. It takes about 10 seconds."],
+                [num(2), "Open Logs", "Find the block that runs from <b>DIAGNOSTICS</b> to <b>END</b>."],
+                [num(3), "Copy all of it into your forum post", "The whole block, not just part of it."]
+            ],
+            note: ["ok", "Safe to post. It never includes your access code, serial numbers are shortened, and nothing on the printer changes."],
+            more: "<b>What's in it:</b> the integration's version and settings, the printer's model and firmware (with each AMS and module), the connection, and the printer's raw status: print state, errors, every AMS slot, external spools, nozzles, lights and door."]
     ]
 }
 
@@ -1362,21 +1395,20 @@ def tipsPage(params = null) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -1413,6 +1445,22 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   .form:has(> .app-tips-index) + fieldset,

@@ -1,3 +1,19 @@
+**Release: Bambu Lab Integration v1.0.4**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting had long lists of small print, so the part you needed was easy to miss.
+
+**The Fix:**
+- All 15 topics now have labels, steps or statuses on the left with a short explanation next to each one.
+- Most tips have a colored box with the main thing to know. The finer points are under **More detail**.
+- **Rules and dashboards** lists what to trigger on for each idea.
+
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed.
+
+---
+
 **Release: Bambu Lab Integration v1.0.3**
 Clearer filament runouts, info-only notices no longer logged as errors, and a much bigger error code list.
 

@@ -135,7 +135,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.0.3"
+@Field static final String VERSION     = "1.0.4"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/t/168025"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
