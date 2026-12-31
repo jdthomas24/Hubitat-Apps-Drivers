@@ -11,7 +11,9 @@ DHM now knows when you've disabled a device in Hubitat.
 - **Banner.** The counts now have colors. If you have disabled devices, it shows how many and where the setting is.
 
 **Action needed:**
-Update through HPM. No Done needed. The setting is on by default, so disabled devices can still show under **Needs attention** until you turn it off.
+Update through HPM. No Done needed.
+
+Disabled devices are still monitored unless you change it. If you don't want them under **Needs attention**, turn off **Monitor disabled devices** in **Settings, General**.
 
 Thanks to [@John_Land](https://community.hubitat.com/u/john_land) for the suggestion.
 
