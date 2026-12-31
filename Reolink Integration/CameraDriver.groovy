@@ -132,6 +132,9 @@ metadata {
             description: "How often motion/AI state is checked. Doesn't affect the snapshot."
         input name: "snapshotIntervalSec", type: "number", title: "Snapshot interval (sec)", defaultValue: 30,
             description: "Oldest a dashboard snapshot can get. A tile loading the image gets a new one once it's older than this."
+        input name: "zoneDevices", type: "bool", title: "Devices for lines and zones", defaultValue: false,
+            description: "Adds a motion sensor for each line and zone under Perimeter Protection in the Reolink app. " +
+                "Needs the live event connection."
         // Permanent per-device lock, read by the app inside componentLoadPreset().
         // Only blocks preset-driven writes; direct manual commands still work.
         input name: "excludeFromRecordingPresets", type: "bool",
@@ -160,6 +163,19 @@ def refresh() {
 /** Applies changes to the RTSP port or MJPEG output width on device save. */
 def updated() {
     refreshRtsp()
+    parent?.componentReadZones(this, device.deviceNetworkId)
+}
+
+/** Called by the app for a line or zone that has no device yet. Not a component device, so it can be deleted once it's gone from the Reolink app. */
+def createZoneDevice(String dni, String name, String label, String kind) {
+    try {
+        def zone = addChildDevice("jdthomas24", "Reolink Zone", dni, [name: name, label: label, isComponent: false])
+        zone.updateDataValue("kind", kind)
+        return zone
+    } catch (e) {
+        log.warn "${device.displayName}: could not add a device for ${label} -- ${e.message}"
+        return null
+    }
 }
 
 /** Rebuilds the camera's Reolink stream settings after source or channel discovery. */

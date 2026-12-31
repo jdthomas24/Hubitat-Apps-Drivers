@@ -146,6 +146,7 @@ def componentSetSiren(child, Boolean on, String dni = null) { parent?.componentS
 def componentSetPir(child, Boolean on, String dni = null) { parent?.componentSetPir(child, on, dni) }
 def componentSetManualRecord(child, Boolean on, Integer seconds, String dni = null) { parent?.componentSetManualRecord(child, on, seconds, dni) }
 def componentCheckBattery(child, String dni = null) { parent?.componentCheckBattery(child, dni) }
+def componentReadZones(child, String dni = null) { parent?.componentReadZones(child, dni) }
 def componentCheckAbilities(child, String dni = null) { parent?.componentCheckAbilities(child, dni) }
 /** Diagnostic passthrough -- see ParentApp.groovy's componentCheckRecordingSchedule(). */
 def componentCheckRecordingSchedule(child, String dni = null) { parent?.componentCheckRecordingSchedule(child, dni) }
@@ -818,9 +819,18 @@ private void handlePushedEvent(int cmdId, String bodyText) {
             logF "Reolink Device Bridge (source ${state.sourceId}) ch ${chId}: cmd_id 33 raw event -- status='${status}', AItype='${aiType}'"
             def key = chId.toString()
             def prev = last[key]
+            // Perimeter Protection events often start and end while status and AItype stay the same, so they are compared separately.
+            Map zones = zoneDetections(elem)
+            last[key] = [status: status, aiType: aiType, zones: zones]
             if (prev == null || prev.status != status || prev.aiType != aiType) {
-                last[key] = [status: status, aiType: aiType]
                 parent?.componentEventChannelUpdate(this, state.sourceId, chId, status, aiType)
+            }
+            // Only the lines and zones that changed; the first message after a connect also clears leftovers.
+            Map before = (prev?.zones ?: [:]) as Map
+            Map changed = (zones.keySet() + before.keySet()).findAll { zones[it] != before[it] }.collectEntries { [(it): zones[it] ?: []] }
+            if (changed || prev == null) {
+                if (changed) logF "Reolink Device Bridge (source ${state.sourceId}) ch ${chId}: lines and zones changed -- ${changed}"
+                parent?.componentEventZoneUpdate(this, state.sourceId, chId, changed, prev == null)
             }
         }
         rt().last33 = last
@@ -855,6 +865,11 @@ private void handlePushedEvent(int cmdId, String bodyText) {
             logF "Reolink Device Bridge (source ${state.sourceId}): failed to parse floodlight push: ${ex.message}"
         }
         rt().last291 = last
+    } else if (cmdId == 580) {
+        // "Settings changed" notice; its cmdId is the code that reads them. 527, 529, 531 = lines, intrusion and loitering zones.
+        findAllChannelElements(bodyText, "modifyCfg").each { chId, elem ->
+            if (elem.cmdId.text() in ["527", "529", "531"]) parent?.componentEventZonesEdited(this, state.sourceId, chId)
+        }
     } else {
         // Any cmd_id other than 33/145 is logged (raw cmd_id + a body
         // snippet) rather than dropped silently -- meaning if a doorbell
@@ -863,6 +878,34 @@ private void handlePushedEvent(int cmdId, String bodyText) {
         logF "Reolink Device Bridge (source ${state.sourceId}): unrecognized cmd_id ${cmdId} pushed " +
             "(not currently handled) -- body (first 300 chars): ${bodyText.take(300)}"
     }
+}
+
+/**
+ * smartAiTypeList of an AlarmEvent as "<kind>:<slot>" -> sorted AI types, for example
+ * ["crossline:1": ["people"], "loitering:0": ["dog_cat", "people"]]. Empty when nothing is detected.
+ * subList index counts from 0 and one subList can hold several types (confirmed on an Elite Floodlight WiFi).
+ * UNCONFIRMED, from reolink_aio: without a subList, the outer index is a bit mask (3 = slots 0 and 1).
+ */
+private Map zoneDetections(elem) {
+    Map found = [:]
+    elem.smartAiTypeList.smartAiType.each { smart ->
+        String kind = smart.type.text()
+        if (!kind) return
+        Map slots = [:]
+        smart.subList.each { sub ->
+            String slot = sub.index.text()
+            if (!slot.isInteger()) return
+            List types = sub.type.collect { it.text() }.findAll { it }
+            slots[slot] = (((slots[slot] ?: []) + (types ?: ["unknown"])) as Set).sort()
+        }
+        String mask = smart.index.text()
+        if (!slots && mask.isInteger()) {
+            int bits = mask.toInteger()
+            (0..30).each { if ((bits >> it) & 1) slots[it.toString()] = ["unknown"] }
+        }
+        slots.each { slot, types -> found["${kind}:${slot}".toString()] = types }
+    }
+    return found
 }
 
 private Map findAllChannelElements(String xml, String elementName) {

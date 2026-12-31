@@ -12,6 +12,7 @@ This integration is also becoming Hubitat's built-in Reolink integration. This r
 ## Features
 
 - **Real-time detections.** Motion, person, vehicle, pet, package and doorbell press arrive within a second over a live event connection. If that connection drops, the app falls back to polling and switches back on its own.
+- **Perimeter protection.** A motion sensor for each line and zone (line crossing, zone intrusion, zone loitering) drawn under Perimeter Protection in the Reolink app, with `person`, `vehicle` and `pet`. Turn on **Devices for lines and zones** on the camera's device page.
 - **Last motion.** `lastMotionTime` and `lastMotionType` for rules and dashboards.
 - **Online or offline.** `healthStatus` on every camera and doorbell, for rules and dashboards. A sleeping battery device still counts as online.
 - **Doorbell press** as a standard button (pushed 1), so Rule Machine treats it like any doorbell.

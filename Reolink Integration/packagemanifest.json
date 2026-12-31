@@ -38,6 +38,14 @@
             "description": "Component driver for a Reolink doorbell channel, adds the button-press (visitor) event."
         },
         {
+            "id": "73decaf9-4ac2-4512-b464-7a50c42e925f",
+            "name": "Reolink Zone",
+            "namespace": "jdthomas24",
+            "location": "https://raw.githubusercontent.com/jdthomas24/Hubitat-Apps-Drivers/main/Reolink%20Integration/ZoneDriver.groovy",
+            "required": true,
+            "description": "Component driver for one line or zone of a camera's Perimeter Protection, as a motion sensor."
+        },
+        {
             "id": "8f2c6a1d-4e3b-4a7f-9c5d-2b6e8f0a1c3d",
             "name": "Reolink Device Bridge",
             "namespace": "jdthomas24",
