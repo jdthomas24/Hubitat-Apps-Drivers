@@ -38,7 +38,7 @@ import groovy.json.JsonOutput
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Leviton Smart Load Center"
-@Field static final String APP_VERSION   = "2.0.5"
+@Field static final String APP_VERSION   = "2.0.6"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-leviton-smart-load-center/163950"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String API           = "https://my.leviton.com/api"
@@ -506,63 +506,89 @@ private String esc(v) {
 
 @Field static final String DEFAULT_TIP_TOPIC = "setup"
 
-/** Fields: id, label, title, group, icon (PrimeIcons), body; optional checklist, warning, append. */
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
+        // ---------- Getting started ----------
         [id: "setup", label: "Setup", title: "Connecting your panel", group: "Getting started", icon: "pi-cog",
-            body: "<p>Enter your My Leviton email and password and tap <b>Done</b>. The app signs in, adds each panel, and the panels add their breakers and CT clamps in about 30 seconds.</p>",
-            checklist: [
-                [title: "Panels", detail: "LWHEM (2nd gen) and LDATA (1st gen) hubs with smart breakers, set up in the My Leviton app."],
-                [title: "Account", detail: "Accounts with two-step verification aren't supported yet."],
-                [title: "Cloud", detail: "Data comes from the Leviton cloud, so the hub needs internet access. Your password stays in the app and is never logged."],
-                [title: "More than one panel", detail: "Each panel gets its own Panel device. Turn a whole panel off under Panels."]
-            ]],
-        [id: "equipment", label: "Equipment", title: "Choosing breakers and CT clamps", group: "Getting started", icon: "pi-list",
-            body: "<p>The app's <b>Equipment</b> page lists every breaker and CT clamp, one section per panel. Everything starts turned on.</p>",
-            checklist: [
-                [title: "Turn something off", detail: "Its device is removed right away and won't come back."],
-                [title: "Turn it back on", detail: "The device is recreated in a few seconds."],
-                [title: "Deleted from the Devices page", detail: "Counts as turned off, so it stays gone. Turn it back on here to recreate it."]
-            ]],
-        [id: "options", label: "Options and hub load", title: "Options and hub load", group: "How it works", icon: "pi-sliders-h",
-            body: "<p>A busy panel sends a lot of power readings. These options decide how many reach the hub:</p>",
-            checklist: [
-                [title: "Live power updates", detail: "On (default): power every few seconds. Off: power on the refresh interval only, much lighter on the hub."],
-                [title: "Report power changes of", detail: "5 W by default. Smaller changes are skipped. Any change reports everything."],
-                [title: "Refresh interval", detail: "1 minute by default. Energy counters and a backup read of every breaker."]
-            ]],
-        [id: "control", label: "Breaker control", title: "Breaker control", group: "How it works", icon: "pi-power-off",
-            body: "<p>Off by default. With <b>Allow breaker control</b> on, a breaker's Off trips it and On resets it. The switch only changes after Leviton accepts the command.</p>",
-            checklist: [
-                [title: "1st gen breakers", detail: "Can be tripped from Hubitat but must be reset at the panel. The Breaker's Data section shows remoteOn: supported when it can be reset remotely."],
-                [title: "switch", detail: "On only when the breaker is on at the panel and not remotely tripped. breakerState and remoteState show the detail."]
+            rows: [
+                [num(1), "Set up your panel in the My Leviton app", "Works with LWHEM (2nd gen) and LDATA (1st gen) hubs that have smart breakers."],
+                [num(2), "Enter your My Leviton email and password", "In this app."],
+                [num(3), "Tap Done", "Your panel, breakers and CT clamps show up in about 30 seconds."]
             ],
-            warning: "<b>Off cuts power to that circuit.</b> Any rule, dashboard, voice command or \"all switches off\" that includes a breaker device can trip it. Keep breakers out of switch groups and voice assistants."],
+            note: ["warn", "Accounts with two-step verification aren't supported yet. Turn it off in the My Leviton app first."],
+            more: "<b>Needs the internet:</b> the readings come from Leviton's cloud.<br><br>" +
+                "<b>Your password</b> stays in the app and is never logged.<br><br>" +
+                "<b>More than one panel?</b> Each gets its own Panel device. You can turn a whole panel off under Panels."],
+        [id: "equipment", label: "Equipment", title: "Choosing breakers and CT clamps", group: "Getting started", icon: "pi-list",
+            intro: "The <b>Equipment</b> page lists every breaker and CT clamp, by panel. It all starts turned on.",
+            rows: [
+                [lbl("Turn something off"), "Its device is removed right away", "It won't come back on its own."],
+                [lbl("Turn it back on"), "The device is made again", "It takes a few seconds."]
+            ],
+            note: ["info", "<b>Deleted one from the Devices page?</b> It stays gone. Turn it back on here to get it back."]],
+
+        // ---------- How it works ----------
+        [id: "options", label: "Options and hub load", title: "Options and hub load", group: "How it works", icon: "pi-sliders-h",
+            intro: "A busy panel sends a lot of power readings. These decide how many reach your hub.",
+            rows: [
+                [lbl("Live power updates"), "Power every few seconds", "On by default."],
+                [lbl("Report power changes of"), "Skips changes smaller than this", "5 W by default. <b>Any change</b> reports everything."],
+                [lbl("Refresh interval"), "How often everything is read again", "Every minute by default. This is also when energy updates."]
+            ],
+            note: ["info", "<b>Hub working too hard?</b> Turn off <b>Live power updates</b>. Power then updates on the refresh interval only."]],
+        [id: "control", label: "Breaker control", title: "Breaker control", group: "How it works", icon: "pi-power-off",
+            intro: "Off by default. Turn on <b>Allow breaker control</b> to use it.",
+            rows: [
+                [lbl("Off"), "Trips the breaker", "That circuit loses power."],
+                [lbl("On"), "Resets it", "1st gen breakers have to be reset at the panel."]
+            ],
+            note: ["warn", "<b>Off cuts power to that circuit.</b> Any rule, dashboard, voice command or \"all switches off\" that includes a breaker can trip it. Keep breakers out of switch groups and voice assistants."],
+            more: "<b>Can mine be reset from Hubitat?</b> Look in the Breaker device's Data section. It says <b>remoteOn: supported</b> if it can.<br><br>" +
+                "<b>The switch</b> only changes after Leviton accepts the command. It shows on only when the breaker is on at the panel and hasn't been tripped remotely. <b>breakerState</b> and <b>remoteState</b> show each one."],
+
+        // ---------- Using it ----------
         [id: "rules", label: "Rules and dashboards", title: "Rules and dashboards", group: "Using it", icon: "pi-bolt",
-            body: "<p>Some starting points:</p>",
-            checklist: [
-                [title: "High usage", detail: "A breaker's power stays above a level: notify, for a dryer left on or a space heater."],
-                [title: "Breaker tripped", detail: "breakerState changes: notify right away."],
-                [title: "Solar and grid", detail: "On LWHEM, CT clamp power goes negative while a source is generating."],
-                [title: "Energy", detail: "Breakers and CT clamps report energy, for energy reports and dashboards."]
+            intro: "Some ideas to start with.",
+            rows: [
+                [lbl("Left something on"), "A breaker's power stays above a level", "Like a dryer or a space heater. Send yourself a message."],
+                [lbl("Breaker tripped"), "breakerState changes", "Send yourself a message right away."],
+                [lbl("Solar"), "A CT clamp's power goes negative", "It's making power. LWHEM panels only."],
+                [lbl("Energy use"), "Breakers and CT clamps report energy", "For energy reports and dashboards."]
             ]],
         [id: "migrate", label: "Coming from 1.2.x", title: "Coming from the 1.2.x drivers", group: "Using it", icon: "pi-arrow-right",
-            body: "<p>1.2.x was a pair of drivers on a virtual device. 2.0 is an integration with new device types, so the old devices can't be upgraded in place.</p>",
-            checklist: [
-                [title: "Run both", detail: "Set up 2.0 as above. Both versions can run side by side for a while."],
-                [title: "Move rules", detail: "Settings, Swap Device moves rules and dashboards to the new devices, one device at a time."],
-                [title: "Remove the old one", detail: "Delete the old Leviton Smart Load Center Parent device (its breakers go with it), then the two old drivers."],
-                [title: "Renamed attributes", detail: "energyConsumption is now energy. The Panel's totalPower is now power, and presence and wsStatus are now connectionStatus."]
-            ]],
+            intro: "The old devices can't be upgraded, but both versions can run side by side while you move over.",
+            rows: [
+                [num(1), "Set up this version", "See Setup."],
+                [num(2), "Move your rules and dashboards", "Use Hubitat's <b>Settings, Swap Device</b>, one device at a time."],
+                [num(3), "Delete the old Parent device", "It's called <b>Leviton Smart Load Center Parent</b>. Its breakers go with it."],
+                [num(4), "Delete the two old drivers", "Once the old devices are gone."]
+            ],
+            note: ["info", "Some attributes have new names, so check any rules that use them. The list is under More detail."],
+            more: "<b>Old name, new name</b><br>&bull; energyConsumption: <b>energy</b><br>&bull; totalPower, on the Panel: <b>power</b><br>&bull; presence and wsStatus, on the Panel: <b>connectionStatus</b>"],
+
+        // ---------- Troubleshooting ----------
         [id: "trouble", label: "Troubleshooting", title: "Troubleshooting", group: "Troubleshooting", icon: "pi-wrench",
-            body: "<p>The status banner on the main page and each Panel's connectionStatus usually say what's wrong.</p>",
-            checklist: [
-                [title: "Sign-in failed", detail: "Check the email and password in the My Leviton app, fix them here and tap Done."],
-                [title: "Panel offline or Reconnecting", detail: "The panel reconnects on its own, waiting a little longer each try (up to 5 minutes). If the My Leviton app shows live data and Hubitat doesn't after 10 minutes, set Log level to Full, tap Initialize on the Panel and post the log in the community thread."],
-                [title: "Short cloud hiccups", detail: "Leviton's cloud sometimes answers with an error (HTTP 502) or drops the connection for a minute. Anything that recovers within 5 minutes logs at Normal level with a count for the day. Errors Only shows a warning after 5 minutes and an error after 30. HTTP 429 means Leviton asked us to slow down and always logs at Normal."],
-                [title: "A deleted device came back, or one is missing", detail: "Use the Equipment page."],
-                [title: "Total power doesn't match a CT clamp", detail: "Panel power is the sum of every smart breaker, including ones turned off in Equipment. Standard (non-smart) breakers report nothing."]
-            ]]
+            intro: "Look at the banner on the main page first. It usually says what's wrong.",
+            rows: [
+                [pill("Sign-in failed", "amber"), "Wrong email or password", "Make sure they work in the My Leviton app, fix them here and tap <b>Done</b>."],
+                [pill("Two-step verification is on", "amber"), "It can't sign in with that yet", "Turn it off in the My Leviton app, then tap <b>Done</b>."],
+                [pill("No panels found", "amber"), "None on this account", "Add the panel in the My Leviton app, then tap <b>Find panels again</b>."],
+                [pill("Panel offline", "amber"), "Lost its connection", "It reconnects on its own. It can wait up to 5 minutes between tries."],
+                [lbl("One is missing"), "Look on the Equipment page", "It may be turned off there. Same if one came back that you deleted."],
+                [lbl("Total power looks low"), "Only smart breakers are counted", "Standard breakers report nothing, so it won't match a CT clamp."]
+            ],
+            note: ["ok", "Short hiccups are normal. Leviton's cloud drops out for a minute now and then, and it recovers by itself."],
+            more: "<b>Still offline after 10 minutes, but the My Leviton app shows live data?</b> Set Log level to Full, tap <b>Initialize</b> on the Panel, and post the log in the community thread.<br><br>" +
+                "<b>Total power</b> adds up every smart breaker, including ones you turned off in Equipment.<br><br>" +
+                "<b>What gets logged:</b> anything that recovers within 5 minutes, like an HTTP 502 error, only shows at the Normal log level, with a count for the day. At Errors Only you get a warning after 5 minutes and an error after 30. " +
+                "HTTP 429 means Leviton asked the app to slow down, and only shows at Normal."]
     ]
 }
 
@@ -599,21 +625,20 @@ def tipsPage(params = null) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -650,6 +675,22 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   .form:has(> .app-tips-index) + fieldset,
