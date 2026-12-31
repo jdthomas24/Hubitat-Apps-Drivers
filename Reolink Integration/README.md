@@ -54,10 +54,10 @@ The Device Bridge has Recording (the master record switch, same as On/Off), Push
 
 ## Installation
 
-**Hubitat Package Manager (recommended):** Install, search "Reolink Integration". HPM installs the app and all four drivers.
+**Hubitat Package Manager (recommended):** Install, search "Reolink Integration". HPM installs the app and all five drivers.
 
 **Manual:** add these in order, then add the app under Apps, Add User App:
-1. Drivers Code: ReolinkDeviceBridge.groovy, StandaloneDevices.groovy, CameraDriver.groovy, DoorbellDriver.groovy
+1. Drivers Code: ReolinkDeviceBridge.groovy, StandaloneDevices.groovy, CameraDriver.groovy, DoorbellDriver.groovy, ZoneDriver.groovy
 2. Apps Code: ParentApp.groovy
 
 ## Setup

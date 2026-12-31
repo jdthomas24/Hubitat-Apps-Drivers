@@ -7,7 +7,7 @@
  * when "Devices for lines and zones" is on there. Has no commands and never talks to the camera.
  *
  * Data values: kind, zoneName and types come from the camera's settings; slot is the position its events use
- * (removed when the line or zone is gone).
+ * (removed when the line or zone is gone); label is the last one the app gave it.
  */
 metadata {
     definition(name: "Reolink Zone", namespace: "jdthomas24", author: "Jason", component: true) {

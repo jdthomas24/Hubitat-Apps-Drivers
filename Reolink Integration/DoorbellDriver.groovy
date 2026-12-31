@@ -146,6 +146,7 @@ def createZoneDevice(String dni, String name, String label, String kind) {
     try {
         def zone = addChildDevice("jdthomas24", "Reolink Zone", dni, [name: name, label: label, isComponent: false])
         zone.updateDataValue("kind", kind)
+        zone.updateDataValue("label", label)   // the app renames it only while it still has this label
         return zone
     } catch (e) {
         log.warn "${device.displayName}: could not add a device for ${label} -- ${e.message}"
