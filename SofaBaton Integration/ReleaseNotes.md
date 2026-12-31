@@ -1,3 +1,18 @@
+**Release: Sofabaton Integration v1.1.11**
+The tips are easier to read.
+
+**Problem:**
+- Tips & Troubleshooting was mostly paragraphs. Setup steps ran together, so it was easy to miss one.
+
+**The Fix:**
+- Setup is now numbered steps, one action each, tagged **HUBITAT** or **SOFABATON APP** so you know which app you should be in.
+- All 15 topics have short explanations, and most have a colored box with the main thing to know. The finer points are under **More detail**.
+
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed.
+
+---
+
 **Release: Sofabaton Integration v1.1.10**
 On an X1S, powering off from the remote now turns the activity off in Hubitat too.
 

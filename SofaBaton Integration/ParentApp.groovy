@@ -44,12 +44,13 @@
      -X2 MAC checks (1.1.9): Add Hub blocks an invalid MAC, a MAC already added, and a found hub and typed MAC
       that disagree, and warns when a typed MAC hasn't sent any traffic. An X2 hub with no reply while
       another MAC is sending shows a wrong-MAC hint on its card.
+     -Tips (1.1.11): intro, rows, one highlighted note, fine print under More detail. Step rows carry the app tag.
 */
 
 import groovy.transform.Field
 
 @Field static final String APP_NAME = "Sofabaton Integration"
-@Field static final String APP_VERSION = "1.1.10"
+@Field static final String APP_VERSION = "1.1.11"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com"   // TODO: release thread
 @Field static final String COFFEE_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "start"
@@ -1007,139 +1008,175 @@ private String ipToHexForApp(String ipAddress) {
 // Tips & Troubleshooting content. This is the only setup guide; the README links here.
 // ============================================================================
 
-private String exampleBoxHtml(String content) {
-    "<div style='background:var(--surface-ground, #f5f7fa);border-left:4px solid #5f8b6f;padding:10px 14px;margin-top:6px'>${content}</div>"
-}
-
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def he   = { n -> "<span class='tip-num'>${n}</span> ${HUBITAT_PILL}" }
+    def sb   = { n -> "<span class='tip-num'>${n}</span> ${SOFABATON_PILL}" }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
+        // ---------- Getting started ----------
         [id: "start", label: "Before you begin", title: "Before you begin", group: "Getting started", icon: "pi-sitemap",
-            body: "<p>Find your hub below, then follow its setup in the sidebar.</p>" +
-                "<table style='width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px'>" +
-                "<tr style='background:var(--surface-ground, #f5f7fa)'><th style='text-align:left;padding:8px'>Hub</th><th style='text-align:left;padding:8px'>Hubitat knows the activity</th>" +
-                "<th style='text-align:left;padding:8px'>Hubitat starts/stops it</th><th style='text-align:left;padding:8px'>Activities</th></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>X2</b></td><td style='padding:8px'>Yes, local</td><td style='padding:8px'>Yes, local</td><td style='padding:8px'>Added automatically</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>X1S</b></td><td style='padding:8px'>Yes, local</td><td style='padding:8px'>Optional, through Sofabaton's cloud</td><td style='padding:8px'>Added by you</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>X1</b></td><td style='padding:8px' colspan='3'>Not supported. See Common questions.</td></tr>" +
-                "</table>" +
-                "<p>Setup moves back and forth between two apps, so each step is tagged:</p>" +
-                "<p>${HUBITAT_PILL}<br>This Hubitat app or a device page.</p>" +
-                "<p>${SOFABATON_PILL}<br>The Sofabaton mobile app.</p>",
-            checklist: [[title: "Know your model", detail: "It's printed on the hub, or shown in the Sofabaton app under the hub's settings."],
-                        [title: "X2: Hubitat 2.5.2.126 or newer", detail: "Earlier versions can't receive MQTT messages. Check Settings &rarr; Hub Details."],
-                        [title: "X2: Hubitat's MQTT broker", detail: "Enabled through MQTT Import Integration. See X2 setup, step 1."],
-                        [title: "X1S: a static IP", detail: "Set a DHCP reservation on your router. If the IP changes later, the integration stops working with no error."]]],
+            intro: "Find your hub, then follow its setup in the sidebar. The model is printed on the hub, or in the Sofabaton app under the hub's settings.",
+            rows: [
+                [lbl("X2"), "Works both ways, all local", "Hubitat sees the activity and can start or stop it. Activities are added for you. Needs Hubitat 2.5.2.126 or newer."],
+                [lbl("X1S"), "Hubitat sees the activity, all local", "Starting and stopping it from Hubitat is optional, and goes through Sofabaton's cloud. You add the activities."],
+                [lbl("X1"), "Not supported", "See Common questions."],
+                [HUBITAT_PILL, "Do this step in Hubitat", "This app, or a device page."],
+                [SOFABATON_PILL, "Do this step in the Sofabaton app", "On your phone."]
+            ],
+            note: ["warn", "<b>X1S:</b> reserve its IP in your router first. If the IP changes later, it stops working with no error."],
+            more: "<b>Which Hubitat version do I have?</b> Look in Settings &rarr; Hub Details. Older versions can't receive MQTT messages, which the X2 needs."],
 
+        // ---------- X2 setup ----------
         [id: "x2broker", label: "1. Enable the MQTT broker", title: "Enable Hubitat's MQTT broker", group: "X2 setup", icon: "pi-server",
-            body: "<p>${HUBITAT_PILL}<br>Go to <b>Integrations &rarr; Add Built-In App &rarr; MQTT Import Integration</b>. Enable it and turn on <b>Use built-in MQTT service</b>.</p>" +
-                "<p>Write down the port, username, and password it shows. You'll need them once, in the Sofabaton app. This app connects to the broker on its own.</p>"],
+            rows: [
+                [he(1), "Add MQTT Import Integration", "Integrations &rarr; Add Built-In App."],
+                [he(2), "Enable it", "Then turn on <b>Use built-in MQTT service</b>."],
+                [he(3), "Write down the port, username and password", "You'll type them into the Sofabaton app in the next step."]
+            ],
+            note: ["ok", "This app connects to the broker on its own. You only need those once."]],
         [id: "x2connect", label: "2. Connect the X2", title: "Point the X2 at the broker", group: "X2 setup", icon: "pi-wifi",
-            body: "<p>${SOFABATON_PILL}<br>Tap <b>Me</b> &rarr; <b>Connect to Home Assistant (MQTT broker)</b> &rarr; <b>Confirmed MQTT Installed</b>. " +
-                "Enter your Hubitat hub's IP (<code>${location.hub.localIP}</code>), then the port, username, and password from step 1. " +
-                "If it asks for Home Assistant account credentials, that's just the broker username and password. Confirm it shows connected before moving on.</p>",
-            warning: "<b>Easy to skip, and nothing works without it.</b><br>Ignore the Home Assistant wording, you're pointing it at Hubitat's broker. " +
-                "<b>Devices &rarr; Add Device &rarr; Wi-Fi &rarr; Home Assistant Remote</b> is a different feature, used later for remote buttons (step 4). Don't use it for this step."],
+            intro: "It says Home Assistant, but you're pointing it at Hubitat.",
+            rows: [
+                [sb(1), "Tap Me", "Then <b>Connect to Home Assistant (MQTT broker)</b>, then <b>Confirmed MQTT Installed</b>."],
+                [sb(2), "Enter your Hubitat hub's IP", "<code>${location.hub.localIP}</code>"],
+                [sb(3), "Enter the port, username and password", "The ones you wrote down in setup step 1."],
+                [sb(4), "Check that it shows connected", "Don't move on until it does."]
+            ],
+            note: ["warn", "<b>Easy to skip, and nothing works without it.</b> Don't use <b>Add Device</b>, <b>Home Assistant Remote</b> here. That's for remote buttons, in setup step 4."],
+            more: "If it asks for Home Assistant account credentials, that's just the broker username and password."],
         [id: "x2add", label: "3. Add the hub", title: "Add the X2 hub", group: "X2 setup", icon: "pi-plus-circle",
-            body: "<p>${HUBITAT_PILL}<br><b>Add a Hub</b> &rarr; Model <b>X2</b> &rarr; leave <b>Use Hubitat's built-in MQTT broker</b> on.</p>" +
-                "<p>${HUBITAT_PILL}<br>Tap <b>Find My X2</b>. On the Sofabaton remote, start or switch any activity, then tap <b>Check Again</b>. Pick your hub from the list and tap <b>Add This Hub</b>.</p>" +
-                "<p>Your activities appear automatically within a few seconds, named after the hub, e.g. <code>Living Room-Watch Apple TV</code>, " +
-                "so they group together in Room Lighting and other device pickers. Tap <b>Done</b> on the main page when finished.</p>" +
-                exampleBoxHtml("<b>Added or renamed an activity in the Sofabaton app?</b><br>Tap <b>Refresh Activities</b> on the hub. " +
-                    "Names you set in Hubitat are never overwritten.") +
-                "<p><b>More than one X2?</b> Do step 2 on each one, pointing them all at the same broker. Then add each hub the same way, one at a time. " +
-                "Start an activity on the hub you're adding so Find My X2 lists it, and pick it rather than typing the MAC.</p>",
-            warning: "<b>Find My X2 needs an activity change.</b><br>Volume, channel, and other button presses never touch the network, so they won't show up."],
+            rows: [
+                [he(1), "Tap Add a Hub and pick X2", "Leave <b>Use Hubitat's built-in MQTT broker</b> on."],
+                [he(2), "Tap Find My X2", "Then start or switch any activity on the Sofabaton remote."],
+                [he(3), "Tap Check Again", "Pick your hub from the list and tap <b>Add This Hub</b>."],
+                [he(4), "Tap Done on the main page", "Your activities show up within a few seconds."]
+            ],
+            note: ["warn", "<b>Not finding it?</b> It has to be an activity change. Volume, channel and other buttons never touch the network."],
+            more: "<b>Activity names</b> start with the hub's name, like <code>Living Room-Watch Apple TV</code>, so they group together in Room Lighting and other device pickers.<br><br>" +
+                "<b>Added or renamed an activity in the Sofabaton app?</b> Tap <b>Refresh Activities</b> on the hub. Names you set in Hubitat are never overwritten.<br><br>" +
+                "<b>More than one X2?</b> Do setup step 2 on each one, all pointing at the same broker. Then add them one at a time. " +
+                "Start an activity on the hub you're adding so Find My X2 lists it, and pick it from the list instead of typing the MAC."],
         [id: "x2buttons", label: "4. Remote buttons (optional)", title: "Control Hubitat with remote buttons", group: "X2 setup", icon: "pi-th-large",
-            body: "<p>Turn spare keys on the remote (A, B, C, or a color key) into buttons that control anything in Hubitat.</p>" +
-                "<p>${SOFABATON_PILL}<br><b>Devices &rarr; Add Device &rarr; Wi-Fi &rarr; Home Assistant Remote</b>. Name it (e.g. <b>Hubitat Control</b>) " +
-                "and add a command for each button you want (e.g. <b>HE Button 1</b>, <b>HE Button 2</b>). The topic and payload are filled in for you.</p>" +
-                "<p>${SOFABATON_PILL}<br>Add Hubitat Control to an activity, then <b>Customize remote buttons</b> &rarr; pick an unused key &rarr; " +
-                "<b>Short press</b> and/or <b>Long press</b> &rarr; <b>Normal Key</b> &rarr; Device <b>Hubitat Control</b> &rarr; Command <b>HE Button 1</b>. " +
-                "Repeat in every activity where the key should work.</p>" +
-                "<p>${HUBITAT_PILL}<br>Press the key once. The hub learns Hubitat Control, loads its commands, and shows them on the main page, " +
-                "e.g. <b>1 &middot; HE Button 1</b>. The command number is the button number.</p>" +
-                "<p>${HUBITAT_PILL}<br>Tap <b>Button Actions</b> under the hub and pick what each button controls, with <b>Toggle</b>, <b>Turn on</b>, or <b>Turn off</b>. " +
-                "For a Room Lighting scene, pick its activator device.</p>" +
-                "<p>Need something fancier? Rule Machine and Button Controller can use the hub device (e.g. <b>Living Room</b>) as a button device too.</p>" +
-                exampleBoxHtml("<b>Example, a lamp on key A:</b><br>" +
-                    "&bull; Key A short press = <code>HE Button 1</code><br>" +
-                    "&bull; Button Actions: HE Button 1 &rarr; Living Room Lamp, Toggle<br>" +
-                    "Want a dedicated off? Set key A long press to <code>HE Button 3</code>, then HE Button 3 &rarr; the lamp, Turn off."),
-            warning: "Keys only send while you're in an activity they're assigned in. Added or renamed a command? Tap <b>Refresh Activities</b>."],
+            intro: "Use spare keys on the remote (A, B, C, or a color key) to control anything in Hubitat.",
+            rows: [
+                [sb(1), "Add a Home Assistant Remote", "Devices &rarr; Add Device &rarr; Wi-Fi &rarr; <b>Home Assistant Remote</b>. Name it <b>Hubitat Control</b>."],
+                [sb(2), "Add a command for each button", "Like <b>HE Button 1</b> and <b>HE Button 2</b>. The topic and payload fill in for you."],
+                [sb(3), "Put a command on a key", "Add Hubitat Control to an activity, then <b>Customize remote buttons</b>. The exact taps are under More detail."],
+                [he(4), "Press the key once", "The hub loads your commands and shows them on the main page, like <b>1 &middot; HE Button 1</b>."],
+                [he(5), "Tap Button Actions under the hub", "Pick what each button controls: <b>Toggle</b>, <b>Turn on</b> or <b>Turn off</b>."]
+            ],
+            note: ["warn", "A key only works in the activities you put it in, so repeat step 3 for each one."],
+            more: "<b>Step 3, tap by tap:</b> Customize remote buttons &rarr; pick an unused key &rarr; <b>Short press</b> or <b>Long press</b> &rarr; <b>Normal Key</b> &rarr; Device <b>Hubitat Control</b> &rarr; Command <b>HE Button 1</b>.<br><br>" +
+                "<b>Example, a lamp on key A</b><br>&bull; Key A short press: <code>HE Button 1</code><br>&bull; Button Actions: HE Button 1 &rarr; Living Room Lamp, Toggle<br>" +
+                "&bull; Want a separate off? Key A long press: <code>HE Button 3</code>, then HE Button 3 &rarr; the lamp, Turn off<br><br>" +
+                "<b>Room Lighting scene:</b> pick its activator device.<br><br>" +
+                "<b>Added or renamed a command?</b> Tap <b>Refresh Activities</b>. The command number is the button number.<br><br>" +
+                "<b>Need something fancier?</b> Rule Machine and Button Controller can use the hub device as a button device too."],
 
+        // ---------- X1S setup ----------
         [id: "x1swebhook", label: "1. Webhook URL (optional)", title: "Get the activity's webhook URL (optional)", group: "X1S setup", icon: "pi-link",
-            body: "<p>${SOFABATON_PILL}<br>Open the activity, turn on <b>Turn on API</b> (just <b>API</b> in some app versions), and copy the webhook URL, " +
-                "a long <code>https://app1.sofabaton.com/...</code> link. Some versions give separate start and stop URLs, others just one.</p>" +
-                "<p>This is how Hubitat starts and stops the activity. Skip it if Hubitat only needs to know which activity is running, " +
-                "for example to dim lights when a movie starts. Those activities show <b>Follow only</b> on the main page.</p>"],
+            intro: "Only needed if you want Hubitat to start and stop activities.",
+            rows: [
+                [sb(1), "Open the activity", "Turn on <b>Turn on API</b>. Some app versions just call it <b>API</b>."],
+                [sb(2), "Copy the webhook URL", "It's a long link that starts with <code>https://app1.sofabaton.com/</code>. Some versions give you one for start and one for stop."]
+            ],
+            note: ["ok", "Skip this if Hubitat only needs to know what's running, like dimming the lights when a movie starts. Those activities show <b>Follow only</b> on the main page."]],
         [id: "x1sadd", label: "2. Add hub and activities", title: "Add the X1S hub and its activities", group: "X1S setup", icon: "pi-plus-circle",
-            body: "<p>${HUBITAT_PILL}<br><b>Add a Hub</b> &rarr; Model X1S &rarr; enter the hub's static IP.</p>" +
-                "<p>${HUBITAT_PILL}<br><b>Add an Activity</b> &rarr; pick the hub, name it, and paste the webhook URL from step 1 if you got one. " +
-                "A space in the URL is normal, it's encoded automatically.</p>" +
-                "<p>Note the <b>Body Value</b> it suggests, e.g. <code>watchappletv</code>. You'll need it in step 3. Tap <b>Done</b> on the main page when finished.</p>"],
+            rows: [
+                [he(1), "Tap Add a Hub and pick X1S", "Enter the hub's reserved IP."],
+                [he(2), "Tap Add an Activity", "Pick the hub, name the activity, and paste the webhook URL if you got one."],
+                [he(3), "Write down the Body Value", "Like <code>watchappletv</code>. You need it in the next step."],
+                [he(4), "Tap Done on the main page", "Once all your activities are in."]
+            ],
+            note: ["ok", "A space in the webhook URL is normal. The app takes care of it."]],
         [id: "x1sreport", label: "3. Report activity changes", title: "Let the X1S report activity changes", group: "X1S setup", icon: "pi-mobile",
-            body: "<p>${SOFABATON_PILL}<br><b>Devices &rarr; Add Device &rarr; Wi-Fi &rarr; Create a virtual device for IP control</b>. " +
-                "URL <code>http://${location.hub.localIP}:39501/</code>, method <b>PUT</b>, body = the activity's Body Value.</p>" +
-                "<p>${SOFABATON_PILL}<br>Add that command to the activity's start sequence, so the hub tells Hubitat whenever the activity starts. Repeat for each activity.</p>" +
-                "<p>${SOFABATON_PILL}<br><b>Power Off:</b> add one more command the same way with the body <code>off</code>, and put it in each activity's shutdown sequence. " +
-                "Hubitat then turns the activity and the hub device off. Without it, Hubitat keeps showing the last activity as on.</p>" +
-                "<p>Switching straight from one activity to another shows off for a moment, then the new activity turns on. " +
-                "If a rule reacts to off, have it wait until off has stayed for a few seconds.</p>" +
-                exampleBoxHtml("<b>Example, an Apple TV activity:</b><br>" +
-                    "&bull; Activity name in Hubitat: <code>Watch Apple TV</code><br>" +
-                    "&bull; Body Value (shown on its pill on the main page): <code>watchappletv</code><br>" +
-                    "&bull; IP control body in the Sofabaton app: <code>watchappletv</code>"),
-            warning: "The body must match the Body Value exactly. If it doesn't, the remote still controls your gear, Hubitat just won't know the activity changed."],
+            intro: "This is how Hubitat finds out what's running.",
+            rows: [
+                [sb(1), "Make a command for each activity", "Devices &rarr; Add Device &rarr; Wi-Fi &rarr; <b>Create a virtual device for IP control</b>."],
+                [sb(2), "Fill it in", "URL <code>http://${location.hub.localIP}:39501/</code>, method <b>PUT</b>, body = the activity's Body Value."],
+                [sb(3), "Add it to the activity's start sequence", "Repeat for each activity."],
+                [sb(4), "Make one more, with the body <code>off</code>", "Add that one to every activity's shutdown sequence."]
+            ],
+            note: ["warn", "The body has to match the Body Value exactly. If it doesn't, the remote still works, but Hubitat won't know the activity changed."],
+            more: "<b>Why the off command?</b> It turns the activity and the hub device off in Hubitat. Without it, Hubitat keeps showing the last activity as on.<br><br>" +
+                "<b>Switching activities:</b> going straight from one to another shows off for a moment, then the new one turns on. If a rule reacts to off, have it wait until off has stayed for a few seconds.<br><br>" +
+                "<b>Example, an Apple TV activity</b><br>&bull; Name in Hubitat: <code>Watch Apple TV</code><br>&bull; Body Value, shown on its pill on the main page: <code>watchappletv</code><br>&bull; Body in the Sofabaton app: <code>watchappletv</code>"],
         [id: "x1smatch", label: "4. Button events (optional)", title: "Button events (optional)", group: "X1S setup", icon: "pi-th-large",
-            body: "<p>Activities sync from their Body Value alone. Button slots are only for rules that react to a button press.</p>" +
-                "<p><b>Buttons 1-10</b> fire when the remote sends a plain number. <b>Buttons 11-20</b> are slots on the hub device's Preferences tab, " +
-                "entered as <code>matchString|Description</code>.</p>" +
-                exampleBoxHtml("<b>Example:</b> a body of <code>lightsdim</code> and User 1 (11) set to <code>lightsdim|Dim Lights</code> " +
-                    "fires button 11 on the hub device, which a rule can use.")],
+            intro: "Only for rules that react to a button press.",
+            rows: [
+                [lbl("Buttons 1 to 10"), "Send a plain number", "The number in the body is the button that gets pushed."],
+                [lbl("Buttons 11 to 20"), "Send a word you pick", "Set it up on the hub device's Preferences tab, as <code>matchString|Description</code>."]
+            ],
+            note: ["ok", "Activities don't need this. They follow their Body Value."],
+            more: "<b>Example:</b> the body is <code>lightsdim</code>, and User 1 (11) is set to <code>lightsdim|Dim Lights</code>. That pushes button 11 on the hub device, which a rule can use."],
 
+        // ---------- Troubleshooting ----------
         [id: "x2timing", label: "X2 commands and timing", title: "X2 commands and timing", group: "Troubleshooting", icon: "pi-clock",
-            body: "<p>The hub confirms a command only after its start or stop sequence finishes, usually <b>8 to 10 seconds</b>. " +
-                "Until then the activity's <b>activityStatus</b> shows <b>starting</b> or <b>stopping</b>, and the switch flips once the hub confirms. " +
-                "If no confirmation arrives within 20 seconds, the integration resyncs from the hub.</p>" +
-                "<p>Turning off any activity powers off the hub, the same as the remote's Power Off key. Turning off an activity that's already off does nothing. " +
-                "To change activities, just turn on the new one.</p>"],
+            intro: "Starting or stopping an activity usually takes 8 to 10 seconds. The hub only answers once its whole sequence is done.",
+            rows: [
+                [pill("starting", "blue") + " " + pill("stopping", "blue"), "Still working on it", "This is <b>activityStatus</b>. The switch changes when the hub confirms."],
+                [lbl("Change activities"), "Just turn on the new one", "You don't have to turn the old one off."],
+                [lbl("Turn one off"), "Powers everything off", "Same as the remote's Power Off key."]
+            ],
+            note: ["ok", "No answer in 20 seconds? The app checks with the hub and corrects itself."],
+            more: "Turning off an activity that's already off does nothing."],
         [id: "x2missing", label: "X2 activities missing", title: "X2 activities missing or out of date", group: "Troubleshooting", icon: "pi-exclamation-triangle",
-            body: "<p>Activity lists and button names refresh automatically every 3 hours. For an immediate update, tap <b>Refresh Activities</b> on the hub. If the banner says <b>Waiting for your X2</b>, the hub isn't replying: " +
-                "recheck X2 setup step 2, then run <b>Force Reconnect</b> on the Bridge device.</p>" +
-                "<p><b>Hub added but nothing loads, while another X2 works?</b> The MAC is probably wrong. If the hub card says Hubitat is hearing from a MAC that isn't added, " +
-                "tap <b>Remove Hub</b>, then add it again and pick that MAC with <b>Find My X2</b>. The MAC on the box or in your router may not match the one the X2 uses in MQTT.</p>" +
-                "<p><b>Check the connections:</b> ${HUBITAT_PILL} <b>Settings &rarr; Connections &rarr; MQTT</b> lists everything connected to the built-in broker. " +
-                "Each X2 shows as <code>sofabaton_&lt;mac&gt;</code> and this integration as <code>sofabaton-hubitat-&lt;id&gt;</code>. " +
-                "No <code>sofabaton_</code> entry for an X2 means its MQTT setup (X2 step 2) isn't right. No <code>sofabaton-hubitat-</code> entry means the Bridge isn't connected: run <b>Force Reconnect</b>.</p>" +
-                "<p>An activity deleted in the Sofabaton app shows <b>Not on hub</b>, with a Remove button on the main page. It's never deleted automatically, so your rules don't break unexpectedly.</p>"],
-        [id: "traffic", label: "What creates MQTT traffic", title: "What creates MQTT traffic", group: "Troubleshooting", icon: "pi-info-circle",
-            body: "<p>From the remote: starting or switching an activity, Power Off, and keys assigned to your Hubitat Control remote (X2 setup, step 4). " +
-                "Other button presses within an activity (volume, channel, play/pause) never touch the network.</p>" +
-                "<p>X1S never uses MQTT. It reports over local HTTP, and takes commands through Sofabaton's cloud webhook if you added one.</p>"],
+            intro: "Activities and button names update every 3 hours. Want it now? Tap <b>Refresh Activities</b> on the hub.",
+            rows: [
+                [lbl("Waiting for your X2"), "The hub isn't answering", "Check X2 setup step 2 again, then run <b>Force Reconnect</b> on the Bridge device."],
+                [lbl("Nothing loads"), "Probably the wrong MAC", "Tap <b>Remove Hub</b>, then add it again and pick it with <b>Find My X2</b>."],
+                [lbl("Not on hub"), "It was deleted in the Sofabaton app", "Tap Remove on the main page when you're ready."]
+            ],
+            note: ["info", "Don't go by the MAC on the box or in your router. It may not be the one the X2 uses here."],
+            more: "<b>Check the connections:</b> in Hubitat, <b>Settings &rarr; Connections &rarr; MQTT</b> lists everything connected to the built-in broker.<br>" +
+                "&bull; Each X2 shows as <code>sofabaton_&lt;mac&gt;</code>. If yours isn't there, its MQTT setup (X2 setup step 2) isn't right.<br>" +
+                "&bull; This app shows as <code>sofabaton-hubitat-&lt;id&gt;</code>. If it isn't there, run <b>Force Reconnect</b> on the Bridge device.<br><br>" +
+                "<b>Wrong MAC?</b> The hub's card tells you when Hubitat is hearing from a MAC that isn't added.<br><br>" +
+                "<b>Not on hub:</b> these are never deleted for you, so your rules don't break by surprise."],
+        [id: "traffic", label: "What creates MQTT traffic", title: "What Hubitat hears from the remote", group: "Troubleshooting", icon: "pi-info-circle",
+            rows: [
+                [pill("Yes", "green"), "Starting or switching an activity", "And Power Off."],
+                [pill("Yes", "green"), "Keys you gave to Hubitat Control", "See X2 setup step 4."],
+                [pill("No", "gray"), "Volume, channel, play and pause", "These never touch the network."]
+            ],
+            more: "This is for the X2, which uses MQTT. The X1S never does. It reports over local HTTP, and takes commands through Sofabaton's cloud webhook if you added one."],
         [id: "faq", label: "Common questions", title: "Common questions", group: "Troubleshooting", icon: "pi-question-circle",
-            body: "<p><b>Why isn't the original X1 supported?</b><br>The X1 can only send its IP control messages to port 8060, and Hubitat only listens on port 39501, " +
-                "so an X1 can't report to Hubitat directly. The X1S and X2 don't have this limit.</p>" +
-                "<p><b>Do I need the X1S webhook?</b><br>No. Without it, Hubitat still knows which activity is running (<b>Follow only</b>). " +
-                "Add it if you also want Hubitat to start and stop activities.</p>" +
-                "<p><b>Can I rename an activity?</b><br>Yes, on its device page. New activities are named <b>Hub-Activity</b> so they group together in pickers; " +
-                "a name you set yourself is never overwritten. The Sofabaton name is kept in the sofabatonName attribute. Renaming a hub in Edit Hub updates its default-named activities.</p>" +
-                "<p><b>Where does an X1S webhook URL go?</b><br>The activity's Start and Stop Webhook URL fields, when adding it or later through Edit.</p>" +
-                "<p><b>Can I change a hub's model, MAC, or IP?</b><br>No, those set the device ID. Remove the hub and add it again.</p>" +
-                "<p><b>What does the hub device's switch do?</b><br>It's on while any activity on that hub runs, and off when none do, so rules can check one device. " +
-                "Turning it off stops the running activity. Turning it on starts the activity picked under <b>Hub switch</b> in Edit Hub, or the last one used. " +
-                "Starting needs X2 or an X1S webhook.</p>"],
+            rows: [
+                [lbl("Hub device's switch"), "On while any activity runs", "Turning it off stops the activity. Turning it on starts the one picked under <b>Hub switch</b> in Edit Hub, or the last one used."],
+                [lbl("Rename an activity"), "Yes, on its device page", "A name you set is never overwritten."],
+                [lbl("X1S webhook"), "Not required", "Only if you want Hubitat to start and stop activities."],
+                [lbl("Change model, MAC or IP"), "Remove the hub and add it again", "Those set the device's ID."],
+                [lbl("The original X1"), "Can't work with Hubitat", "It only sends to port 8060, and Hubitat only listens on port 39501."]
+            ],
+            more: "<b>Starting from the hub device's switch</b> needs an X2, or an X1S with a webhook.<br><br>" +
+                "<b>Names:</b> new activities are named <b>Hub-Activity</b> so they group together. The Sofabaton name is kept in the <b>sofabatonName</b> attribute. Renaming a hub in Edit Hub updates the activities that still have their default names.<br><br>" +
+                "<b>Where does an X1S webhook URL go?</b> In the activity's Start and Stop Webhook URL fields, when you add it or later through Edit."],
 
+        // ---------- Devices ----------
         [id: "removal", label: "Removing hubs", title: "Remove hubs and activities safely", group: "Devices", icon: "pi-trash",
-            body: "<p>Use the Remove buttons on the main page, not Hubitat's Devices page. Removing a hub also removes its activities.</p>" +
-                "<p>X2 activities come from the hub, so remove them in the Sofabaton app first. Then tap Refresh Activities and use the Remove button that appears.</p>"],
+            intro: "Use the Remove buttons on this app's main page, not Hubitat's Devices page.",
+            rows: [
+                [lbl("A hub"), "Tap Remove Hub", "Its activities go with it."],
+                [lbl("An X1S activity"), "Tap Remove", "On the main page."],
+                [lbl("An X2 activity"), "Remove it in the Sofabaton app first", "Then tap <b>Refresh Activities</b>, and a Remove button shows up."]
+            ]],
 
+        // ---------- Logging ----------
         [id: "logging", label: "Log levels", title: "Log levels", group: "Logging", icon: "pi-file",
-            body: "<p>The <b>Log level</b> on the main page is the only logging setting. It applies to this app and every Sofabaton device.</p>" +
-                "<p>" + logLevelPill("Errors Only") + " Default. Warnings and errors only.</p>" +
-                "<p>" + logLevelPill("Normal") + " Errors, plus activities turning on and off, button presses, and hubs or activities added or removed.</p>" +
-                "<p>" + logLevelPill("Full") + " Everything, including raw MQTT traffic. Use while troubleshooting. Turns itself off after 30 minutes.</p>" +
-                "<p>Every Sofabaton log line appears under <b>Sofabaton Integration</b> on Hubitat's <b>Logs</b> page, labeled by where it came from, " +
-                "e.g. <code>[Bridge]</code>, <code>[Sofabaton LR Hub]</code>, or an activity name. <b>View logs</b> in the banner shows all of it in one place.</p>"]
+            intro: "One setting on the main page covers the app and every Sofabaton device.",
+            rows: [
+                [logLevelPill("Errors Only"), "Only when something's wrong", "The default."],
+                [logLevelPill("Normal"), "Errors, plus things worth knowing", "Activities turning on and off, button presses, and hubs or activities added or removed."],
+                [logLevelPill("Full"), "Everything, including raw MQTT", "Turns itself off after 30 minutes."]
+            ],
+            note: ["info", "It's all under <b>Sofabaton Integration</b> on the Logs page. <b>View logs</b> in the banner takes you there."],
+            more: "Each line is labeled by where it came from, like <code>[Bridge]</code>, <code>[Sofabaton LR Hub]</code>, or an activity's name."]
     ]
 }
 
@@ -1323,21 +1360,20 @@ def tipsPage(params = null) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -1375,6 +1411,22 @@ private String tipsStylesHtml() {
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
   .app-tip-copy .app-message { margin-top: 12px; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   #formApp:has(.app-tips-index) #fieldsetAppButtons { clear: both; }
