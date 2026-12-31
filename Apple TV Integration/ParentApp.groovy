@@ -50,7 +50,7 @@
 import groovy.transform.Field
 
 @Field static final String APP_NAME = "Apple TV Integration"
-@Field static final String APP_VERSION = "1.2.5"
+@Field static final String APP_VERSION = "1.2.6"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/166801"
 @Field static final String COFFEE_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "start"
@@ -739,155 +739,171 @@ private void removeTv(String key) {
 // Tips & Troubleshooting content. The README links here.
 // ============================================================================
 
-private String exampleBoxHtml(String content) {
-    "<div style='background:var(--surface-ground, #f5f7fa);border-left:4px solid #5f8b6f;padding:10px 14px;margin-top:6px'>${content}</div>"
-}
-
+/**
+ * intro: one line. rows: [left cell, heading, text]. note: [tone, text], the one takeaway.
+ * more: fine print, folded.
+ */
 private List tipsTopics() {
+    def lbl  = { String t -> "<span class='tip-lbl'>${t}</span>" }
+    def num  = { n -> "<span class='tip-num'>${n}</span>" }
+    def he   = { n -> "<span class='tip-num'>${n}</span> ${HUBITAT_PILL}" }
+    def atv  = { n -> "<span class='tip-num'>${n}</span> ${APPLETV_PILL}" }
+    def n4   = { Object... n -> n.collect { "<span class='tip-num'>${it}</span>" }.join(" ") }
+    def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
+        // ---------- Getting started ----------
         [id: "start", label: "Before you begin", title: "Before you begin", group: "Getting started", icon: "pi-sitemap",
-            body: "<p>This integration controls the Apple TV itself: on (wake), off (sleep), live power state, playback, " +
-                "Siri Remote buttons and app launching. " +
-                "HomePods and announcements stay with Hubitat's built-in AirPlay integration.</p>" +
-                "<p>Setup moves between two places, so each step is tagged:</p>" +
-                "<p>${HUBITAT_PILL}<br>This Hubitat app or a device page.</p>" +
-                "<p>${APPLETV_PILL}<br>The Apple TV's Settings, on the TV.</p>",
-            checklist: [[title: "Apple TV HD or Apple TV 4K", detail: "On a current tvOS. Older Apple TVs (3rd generation and earlier) use a different protocol and aren't supported."],
-                        [title: "Same network as the hub", detail: "Bonjour (mDNS) must reach the hub. Networks split into VLANs need an mDNS repeater."],
-                        [title: "The TV turned on", detail: "Pairing shows a PIN on screen, so you'll need to see the TV."]]],
+            intro: "Turn the Apple TV on or off, control playback, press Siri Remote buttons and open apps, all from Hubitat.",
+            rows: [
+                [lbl("Apple TV HD or 4K"), "On a current tvOS", "The 3rd generation and older won't work."],
+                [lbl("Same network"), "As your Hubitat hub", "If yours is split into VLANs, you need an mDNS repeater."],
+                [lbl("The TV turned on"), "You'll need to see a PIN", "It shows on the screen when you pair."],
+                [HUBITAT_PILL, "Do this step in Hubitat", "This app, or a device page."],
+                [APPLETV_PILL, "Do this step on the Apple TV", "In its Settings, on the TV."]
+            ],
+            note: ["info", "<b>HomePods and announcements</b> stay with Hubitat's built-in AirPlay integration."]],
 
+        // ---------- Setup ----------
         [id: "pair", label: "1. Pair an Apple TV", title: "Pair an Apple TV", group: "Setup", icon: "pi-link",
-            body: "<p>${HUBITAT_PILL}<br>Your Apple TVs appear under <b>Found on your network</b>, named the way they're named on the TV. " +
-                "If nothing shows up, give it a minute and tap <b>Refresh</b>.</p>" +
-                "<p>${HUBITAT_PILL}<br>Change the <b>Device name in Hubitat</b> if you like, then tap <b>Pair</b>.</p>" +
-                "<p>${APPLETV_PILL}<br>A 4-digit PIN appears on the TV within a few seconds.</p>" +
-                "<p>${HUBITAT_PILL}<br>Type it in and tap <b>Submit PIN</b>. The Apple TV moves up to <b>Apple TVs</b> and connects. " +
-                "Repeat for each Apple TV, then tap <b>Done</b>.</p>" +
-                exampleBoxHtml("<b>Why \"Apple TV - Living Room\"?</b><br>Lights and speakers are often named after the room too. " +
-                    "The prefix keeps \"turn off Living Room\" from catching the Apple TV, and groups your Apple TVs together in device lists. " +
-                    "It's skipped when the Apple TV's own name already says Apple TV, such as \"Loft Apple TV\"."),
-            warning: "Pairing is one time only. It survives hub reboots, Apple TV reboots and IP changes."],
+            rows: [
+                [he(1), "Look under Found on your network", "Nothing there? Give it a minute and tap <b>Refresh</b>."],
+                [he(2), "Tap Pair", "You can change the <b>Device name in Hubitat</b> first."],
+                [atv(3), "Read the 4-digit PIN on the TV", "It shows up within a few seconds."],
+                [he(4), "Type it in and tap Submit PIN", "The Apple TV moves up to <b>Apple TVs</b> and connects."],
+                [he(5), "Tap Done", "After you've paired all of them."]
+            ],
+            note: ["ok", "You only pair once. It survives hub reboots, Apple TV reboots and IP changes."],
+            more: "<b>Why \"Apple TV - Living Room\"?</b> Lights and speakers are often named after the room too. The prefix keeps \"turn off Living Room\" from catching the Apple TV, and groups your Apple TVs together in device lists. " +
+                "It's skipped when the name already says Apple TV, like \"Loft Apple TV\"."],
         [id: "cec", label: "2. Turn the TV on too", title: "Turn the TV on too (optional)", group: "Setup", icon: "pi-desktop",
-            body: "<p>${APPLETV_PILL}<br><b>Settings &rarr; Remotes and Devices &rarr; Control TVs and Receivers</b>, turn it on.</p>" +
-                "<p>Waking the Apple TV from Hubitat then wakes the TV and switches it to the Apple TV's input (HDMI-CEC). " +
-                "On some TVs CEC is also a TV setting, with a brand name such as SimpLink (LG) or Anynet+ (Samsung).</p>"],
+            intro: "Waking the Apple TV can also wake the TV and switch it to the right input.",
+            rows: [
+                [atv(1), "Turn on Control TVs and Receivers", "Settings &rarr; Remotes and Devices."],
+                [lbl("On your TV"), "Turn on HDMI-CEC, if it has the setting", "It's often under a brand name, like SimpLink (LG) or Anynet+ (Samsung)."]
+            ]],
 
+        // ---------- Using it ----------
         [id: "using", label: "Scenes and rules", title: "Use it in scenes and rules", group: "Using it", icon: "pi-play",
-            body: "<p>Each Apple TV is a standard <b>Switch</b>, so scenes, Rule Machine, dashboards and voice assistants work with it directly.</p>" +
-                "<table style='width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px'>" +
-                "<tr style='background:var(--surface-ground, #f5f7fa)'><th style='text-align:left;padding:8px'>Attribute or command</th><th style='text-align:left;padding:8px'>What it does</th></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>on</b></td><td style='padding:8px'>Wakes the Apple TV</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>off</b></td><td style='padding:8px'>Puts it to sleep. Skipped if it's already asleep.</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>switch</b></td><td style='padding:8px'>on when awake or on the screensaver, off when asleep</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>power</b></td><td style='padding:8px'>asleep, screensaver or awake</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>connection</b></td><td style='padding:8px'>connected, connecting, reconnecting, offline or not paired</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>refresh</b></td><td style='padding:8px'>Re-reads the power state</td></tr>" +
-                "</table>" +
-                "<p>Power changes made with the Siri Remote show up in Hubitat right away, so rules can react when someone turns the Apple TV on or off.</p>"],
+            intro: "Each Apple TV is a normal <b>Switch</b>, so it works in scenes, Rule Machine, dashboards and voice assistants.",
+            rows: [
+                [lbl("on"), "Wakes the Apple TV", "The TV too, if you did setup step 2."],
+                [lbl("off"), "Puts it to sleep", "Does nothing if it's already asleep."],
+                [lbl("switch"), "On or off", "On when it's awake or on the screensaver. Off when it's asleep."],
+                [lbl("power"), "A little more detail", "asleep, screensaver or awake."],
+                [lbl("connection"), "Whether Hubitat can reach it", "See Offline or reconnecting."],
+                [lbl("launchApp"), "Opens an app", "Like Netflix or Plex. Pick <b>Other</b> to type in one that isn't listed."],
+                [lbl("playback"), "Play, pause and skip", "Play/Pause, next, previous, or skip 10 seconds."]
+            ],
+            note: ["ok", "Someone uses the Siri Remote? Hubitat sees it right away, so your rules can react."],
+            more: "<b>In a rule</b>, launchApp and playback are custom actions on the Apple TV device.<br><br>" +
+                "<b>Other apps:</b> type the app's name, its bundle ID or an app link. The apps you have installed are listed in the device's State Variables. Links only open in apps that support them, and the Apple TV may ask you to confirm.<br><br>" +
+                "<b>refresh</b> checks the power state now."],
         [id: "buttons", label: "Buttons and dashboards", title: "Dashboard buttons and Button Controller", group: "Using it", icon: "pi-th-large",
-            body: "<p>Each Apple TV also works as a <b>12-button device</b>. Tap a button tile on a dashboard, or use <b>push</b> in a rule, " +
-                "and it presses that Siri Remote button.</p>" +
-                "<table style='width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px'>" +
-                "<tr style='background:var(--surface-ground, #f5f7fa)'><th style='text-align:left;padding:8px'>Button</th><th style='text-align:left;padding:8px'>Presses</th></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>1</td><td style='padding:8px'><b>up</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>2</td><td style='padding:8px'><b>down</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>3</td><td style='padding:8px'><b>left</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>4</td><td style='padding:8px'><b>right</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>5</td><td style='padding:8px'><b>select</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>6</td><td style='padding:8px'><b>back</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>7</td><td style='padding:8px'><b>homeScreen</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>8</td><td style='padding:8px'><b>tvButton</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>9</td><td style='padding:8px'><b>controlCenter</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>10</td><td style='padding:8px'><b>closeApp</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>11</td><td style='padding:8px'><b>volumeUp</b></td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'>12</td><td style='padding:8px'><b>volumeDown</b></td></tr>" + "</table>" +
-                "<p><b>Dashboard:</b> add the Apple TV as a <b>Button</b> tile and pick the button number.</p>" +
-                "<p><b>Button Controller or Rule Machine:</b> use a <b>custom action</b> on the Apple TV device with <b>remoteButton</b> and the name " +
-                "(e.g. <b>down</b>), or <b>push</b> with the number or the name. Make sure the action runs on the <b>Apple TV device</b>, " +
-                "not on a separate virtual button: a virtual button's push only takes numbers, so push(down) fails there.</p>",
-            warning: "Pressing a button doesn't fire a button pushed event on the Apple TV, so a Button Controller rule can't trigger itself and double press."],
+            intro: "Each Apple TV is also a 12-button device. Push a number and it presses that button on the Siri Remote.",
+            rows: [
+                [n4(1, 2, 3, 4), "up, down, left, right", "Move around the screen."],
+                [n4(5, 6), "select, back", "Pick something, or go back."],
+                [n4(7, 8), "homeScreen, tvButton", "See Remote buttons for the difference."],
+                [n4(9, 10), "controlCenter, closeApp", "closeApp needs Track current app turned on."],
+                [n4(11, 12), "volumeUp, volumeDown", "Turn it up or down."]
+            ],
+            note: ["info", "<b>For a dashboard:</b> add the Apple TV as a <b>Button</b> tile and pick the button number."],
+            more: "<b>In Button Controller or Rule Machine:</b> use a <b>custom action</b> on the Apple TV device. Pick <b>remoteButton</b> with a name, like <b>down</b>, or <b>push</b> with the number or the name.<br><br>" +
+                "<b>push(down) fails?</b> The action is probably on a separate virtual button. Those only take numbers. Point it at the Apple TV device.<br><br>" +
+                "<b>No double presses:</b> pressing a button here doesn't fire a pushed event on the Apple TV, so a rule can't set itself off."],
         [id: "track", label: "Track current app", title: "Track the current app", group: "Using it", icon: "pi-eye",
-            body: "<p>${HUBITAT_PILL}<br>Turn on <b>Track current app</b> under Quick Settings. Each Apple TV then reports which app is playing, " +
-                "so a rule can start movie night when Plex plays, or something else when Netflix or YouTube does. No extra PIN is needed.</p>" +
-                "<table style='width:100%;border-collapse:collapse;font-size:14px;margin-bottom:16px'>" +
-                "<tr style='background:var(--surface-ground, #f5f7fa)'><th style='text-align:left;padding:8px'>Attribute</th><th style='text-align:left;padding:8px'>What it shows</th></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>currentApp</b></td><td style='padding:8px'>The app's name, or none</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>currentAppId</b></td><td style='padding:8px'>Its bundle ID, e.g. com.plexapp.plex</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>playbackState</b></td><td style='padding:8px'>playing, paused, stopped or idle</td></tr>" +
-                "<tr style='border-top:1px solid var(--surface-border, rgba(0,0,0,.12))'><td style='padding:8px'><b>title, artist, duration</b></td><td style='padding:8px'>When the app shares them (some, like Netflix, don't)</td></tr>" +
-                "</table>" +
-                "<p><b>For rules, check playbackState is playing, not just currentApp.</b> The Apple TV never announces the Home Screen, " +
-                "so leaving an app shows it as paused. When the Apple TV sleeps it clears to none and stopped, and after waking or reconnecting " +
-                "it stays none until an app actually plays.</p>" +
-                "<p>It adds three hidden helper devices per Apple TV, named after the TV (e.g. <b>Living Room control</b>, <b>event</b>, <b>data</b>). " +
-                "They hold the extra connections and stay out of dashboards and rules. Turning the setting off removes them.</p>"],
+            intro: "Start movie night when Plex plays, or something else for Netflix. Turn on <b>Track current app</b> under Quick Settings. No new PIN needed.",
+            rows: [
+                [lbl("currentApp"), "The app's name", "Or none."],
+                [lbl("playbackState"), "What it's doing", "playing, paused, stopped or idle."],
+                [lbl("title, artist, duration"), "What's on", "When the app shares it. Some, like Netflix, don't."],
+                [lbl("currentAppId"), "The app's ID", "Like com.plexapp.plex."]
+            ],
+            note: ["warn", "<b>In rules, check that playbackState is playing</b>, not just currentApp. Leaving an app only shows it as paused."],
+            more: "<b>Why paused?</b> The Apple TV never says when it's on the Home Screen.<br><br>" +
+                "<b>When it sleeps</b>, it clears to none and stopped. After it wakes or reconnects, it stays none until an app plays.<br><br>" +
+                "<b>Three extra devices?</b> Each Apple TV gets three hidden helpers, like <b>Living Room control</b>, <b>event</b> and <b>data</b>. They hold the extra connections. Leave them out of dashboards and rules. Turning the setting off removes them."],
         [id: "remote", label: "Remote buttons", title: "Remote buttons and text", group: "Using it", icon: "pi-mobile",
-            body: "<p><b>homeScreen</b> always takes the Apple TV to the Home Screen, no matter what's on screen. " +
-                "Use it in rules when you just want to go home.</p>" +
-                "<p><b>tvButton</b> presses the TV button on the Siri Remote (the one with the TV icon). One press does whatever your " +
-                "Apple TV's TV Button setting says, the Home Screen or the Apple TV app (${APPLETV_PILL} <b>Settings &rarr; Remotes and Devices " +
-                "&rarr; TV Button</b>). Two presses (<b>times</b> 2) open the App Switcher.</p>" +
-                "<p><b>controlCenter</b> holds the TV button, which opens Control Center.</p>" +
-                "<p><b>closeApp</b> closes the app on screen and goes back to the Home Screen. It needs <b>Track current app</b> turned on.</p>" +
-                "<p><b>Send Text</b> types into a search box that's already open on the TV. <b>replace</b> clears the box first, <b>add</b> adds to what's there.</p>" +
-                exampleBoxHtml("<b>Not sure which to use?</b> For rules, <b>homeScreen</b> is the safe choice."),
-            warning: "home is a shortcut for homeScreen, and tv for tvButton, if you type button names in a rule."],
+            rows: [
+                [lbl("homeScreen"), "Always goes to the Home Screen", "No matter what's on."],
+                [lbl("tvButton"), "Presses the TV button", "Goes to the Home Screen or the Apple TV app, whichever your Apple TV is set to."],
+                [lbl("controlCenter"), "Opens Control Center", "Same as holding the TV button."],
+                [lbl("closeApp"), "Closes the app and goes home", "Needs <b>Track current app</b> turned on."],
+                [lbl("Send Text"), "Types into a search box", "It has to be open on the TV already. <b>replace</b> clears it first, <b>add</b> adds to it."]
+            ],
+            note: ["ok", "<b>Not sure which to use in a rule?</b> <b>homeScreen</b> is the safe choice."],
+            more: "<b>Change what the TV button does:</b> on the Apple TV, <b>Settings &rarr; Remotes and Devices &rarr; TV Button</b>.<br><br>" +
+                "<b>App Switcher:</b> tvButton with <b>times</b> set to 2.<br><br>" +
+                "<b>Short names:</b> home works for homeScreen, and tv for tvButton, if you type button names in a rule."],
 
+        // ---------- Troubleshooting ----------
         [id: "notfound", label: "Apple TV not found", title: "Apple TV not found", group: "Troubleshooting", icon: "pi-search",
-            body: "<p>Apple TVs announce themselves over Bonjour, but a sleeping Apple TV can take a while. " +
-                "${APPLETV_PILL}<br>Wake it with its remote, then ${HUBITAT_PILL} tap <b>Refresh</b>.</p>" +
-                "<p><b>Still not listed?</b> Type its IP address under <b>Not listed? Add by IP</b> and tap <b>Add</b>. " +
-                "The app checks it's an Apple TV, then you pair it the same way. You'll find the IP on the Apple TV under " +
-                "<b>Settings &rarr; Network</b>. A DHCP reservation on your router keeps it from changing.</p>" +
-                "<p>If your network separates devices into VLANs, Bonjour has to reach the hub's network. Most routers call this an mDNS repeater or reflector.</p>" +
-                "<p><b>\"No Apple TV answered\" when adding by IP?</b> The app asks the Apple TV for its AirPlay info on <b>port 7000</b>. " +
-                "Ping uses a different path, so ping can work while this doesn't. Check these, comparing with an Apple TV that works:</p>" +
-                "<ul style='margin:0 0 12px 18px;padding:0'>" +
-                "<li>${APPLETV_PILL} <b>Settings &rarr; AirPlay and HomeKit &rarr; Allow Access</b>: <b>Everyone on the Same Network</b> (or <b>Everyone</b>), and <b>Require Password</b> off.</li>" +
-                "<li>${APPLETV_PILL} <b>AirPlay</b> is turned on, and the Apple TV is up to date (<b>Settings &rarr; System &rarr; Software Updates</b>).</li>" +
-                "<li><b>Network:</b> the hub and the Apple TV are on the same subnet, or your router allows port 7000 and the Companion port (49153) between them. Firewalls and VLAN rules often allow ping but block these.</li>" +
-                "<li><b>Quick test:</b> from a computer on the hub's network, open <b>http://&lt;Apple TV IP&gt;:7000/info</b> in a browser. A working Apple TV downloads a small file. If it times out, something is blocking it.</li>" +
-                "<li>Still stuck: unplug the Apple TV for 30 seconds, then try again.</li></ul>"],
+            intro: "A sleeping Apple TV can take a while to show up.",
+            rows: [
+                [atv(1), "Wake it with its remote", "Then tap <b>Refresh</b> in Hubitat."],
+                [atv(2), "Still not there? Get its IP address", "Settings &rarr; Network."],
+                [he(3), "Type it under Not listed? Add by IP", "Tap <b>Add</b>, then pair it the same way."]
+            ],
+            note: ["warn", "<b>Says \"No Apple TV answered\"?</b> On the Apple TV, open <b>Settings &rarr; AirPlay and HomeKit &rarr; Allow Access</b>. Pick <b>Everyone on the Same Network</b>, and turn <b>Require Password</b> off."],
+            more: "<b>Still no answer?</b> Compare these with an Apple TV that works:<br>" +
+                "&bull; AirPlay is on, and the Apple TV is up to date (<b>Settings &rarr; System &rarr; Software Updates</b>).<br>" +
+                "&bull; The hub and the Apple TV are on the same subnet, or your router allows ports 7000 and 49153 between them. Firewalls and VLAN rules often allow ping but block these, so ping working doesn't prove it.<br>" +
+                "&bull; Unplug the Apple TV for 30 seconds, then try again.<br><br>" +
+                "<b>Quick test:</b> on a computer on the hub's network, open <b>http://&lt;Apple TV IP&gt;:7000/info</b> in a browser. A working Apple TV downloads a small file. If it times out, something is blocking it.<br><br>" +
+                "<b>VLANs:</b> Bonjour has to reach the hub's network. Most routers call this an mDNS repeater or reflector.<br><br>" +
+                "<b>Reserve its IP</b> in your router to keep it from changing."],
         [id: "pairing", label: "Pairing problems", title: "Pairing problems", group: "Troubleshooting", icon: "pi-exclamation-triangle",
-            body: "<p><b>No PIN on screen:</b> wake the Apple TV first, then tap Pair again. Also check its AirPlay access setting " +
-                "(<b>Allow Access</b>) lets devices on your network connect.</p>" +
-                "<p><b>Wrong PIN:</b> tap <b>Try Again</b>. The TV shows a new PIN each time.</p>" +
-                "<p><b>\"Back off, try later\":</b> too many attempts in a row. Wait a minute, then try again.</p>" +
-                "<p><b>No reply from the Apple TV:</b> the PIN screen timed out. Tap <b>Try Again</b> and enter the PIN a little sooner.</p>" +
-                "<p><b>Pairs, then won't connect, or keeps asking to pair:</b> ${APPLETV_PILL} check <b>Settings &rarr; Remotes and Devices &rarr; Remote App and Devices</b>. " +
-                "Hubitat should be listed there. If it isn't, or there's an old Hubitat entry, remove it, then ${HUBITAT_PILL} tap <b>Remove</b> on the main page and pair again.</p>" +
-                "<p><b>Restrictions:</b> ${APPLETV_PILL} <b>Settings &rarr; General &rarr; Restrictions</b> can block remote pairing on some setups. Turn it off while pairing.</p>"],
+            rows: [
+                [lbl("No PIN on the TV"), "Wake it, then tap Pair again", "Also check that <b>Allow Access</b>, in its AirPlay settings, lets your network connect."],
+                [lbl("Wrong PIN"), "Tap Try Again", "The TV shows a new PIN each time."],
+                [lbl("Back off, try later"), "Wait a minute", "Too many tries in a row."],
+                [lbl("No reply"), "Tap Try Again", "The PIN screen timed out. Enter it a little sooner."],
+                [lbl("Pairs, but won't connect"), "Remove Hubitat on the Apple TV, then pair again", "The steps are under More detail."]
+            ],
+            more: "<b>Pairs, then won't connect, or keeps asking to pair</b><br>" +
+                "&bull; On the Apple TV, open <b>Settings &rarr; Remotes and Devices &rarr; Remote App and Devices</b>.<br>" +
+                "&bull; Hubitat should be listed. If there's an old Hubitat entry, remove it.<br>" +
+                "&bull; In Hubitat, tap <b>Remove</b> on the main page, then pair it again.<br><br>" +
+                "<b>Restrictions</b> can block pairing on some setups. On the Apple TV, turn them off while you pair: <b>Settings &rarr; General &rarr; Restrictions</b>."],
         [id: "offline", label: "Offline or reconnecting", title: "Offline or reconnecting", group: "Troubleshooting", icon: "pi-wifi",
-            body: "<p>Each Apple TV keeps one encrypted connection open, so commands are instant. It reconnects on its own after hub reboots, " +
-                "Apple TV reboots, network drops and IP changes, and checks the connection every 5 minutes.</p>" +
-                "<p><b>Changed the Apple TV's IP and it won't reconnect?</b> It looks for the Apple TV by the ID saved at pairing, so it usually finds it. " +
-                "If not, tap <b>Edit address</b> on its card, enter the new IP and tap <b>Save</b>. No new pairing needed.</p>" +
-                "<p><b>reconnecting</b> is normal for a few seconds after a drop. <b>offline</b> is reported only after several failed attempts. " +
-                "It keeps retrying every 5 minutes and logs <b>back online</b> when it recovers.</p>" +
-                "<p>If the log says to pair again, the pairing was removed on the Apple TV side. Tap <b>Remove</b> on the main page, then pair it again.</p>" +
-                "<p><b>Apple TV 4K (1st gen) on Ethernet going offline while asleep?</b> Some of these units drop off the network when they sleep. " +
-                "If yours does, Wi-Fi, an IR blaster or HDMI-CEC from the TV are workarounds for waking it.</p>"],
+            intro: "It reconnects by itself after reboots, network drops and IP changes.",
+            rows: [
+                [pill("connected", "green"), "Working", "Commands go through right away."],
+                [pill("connecting", "gray") + " " + pill("reconnecting", "gray"), "Trying again", "Normal for a few seconds."],
+                [pill("offline", "red"), "Several tries failed", "It keeps trying every 5 minutes, and the log says <b>back online</b> when it's back."],
+                [pill("not paired", "red"), "The pairing is gone", "Tap <b>Remove</b> on the main page, then pair it again."]
+            ],
+            note: ["info", "<b>New IP and it won't come back?</b> Tap <b>Edit address</b> on its card, enter the new IP and tap <b>Save</b>. No new pairing needed."],
+            more: "<b>IP changes:</b> it looks for the Apple TV by the ID saved when you paired, so it usually finds it without you.<br><br>" +
+                "<b>Log says to pair again?</b> The pairing was removed on the Apple TV.<br><br>" +
+                "<b>Apple TV 4K (1st gen) on Ethernet:</b> some of these drop off the network when they sleep. If yours does, try Wi-Fi, or wake it with an IR blaster or HDMI-CEC from the TV."],
         [id: "faq", label: "Common questions", title: "Common questions", group: "Troubleshooting", icon: "pi-question-circle",
-            body: "<p><b>Where does the name in the Found list come from?</b><br>The Apple TV itself: ${APPLETV_PILL} " +
-                "<b>Settings &rarr; General &rarr; About &rarr; Name</b>. Your Hubitat device name is separate and never overwritten.</p>" +
-                "<p><b>What's \"Hubitat\" on my Apple TV?</b><br>After pairing, the Apple TV lists Hubitat under " +
-                "<b>Settings &rarr; Remotes and Devices &rarr; Remote App and Devices</b>. Removing it there unpairs the hub.</p>" +
-                "<p><b>Why don't my iPad or Mac show up?</b><br>They announce the same service, but only Apple TVs are listed.</p>" +
-                "<p><b>What about HomePods?</b><br>Keep them on Hubitat's AirPlay integration for audio and announcements.</p>" +
-                "<p><b>Which app is on screen?</b><br>Turn on <b>Track current app</b> (see Track current app). " +
-                "<b>Last Launch From Hubitat</b> in State Variables shows the last app opened from Hubitat either way.</p>"],
+            rows: [
+                [lbl("The name in the Found list"), "Comes from the Apple TV", "Settings &rarr; General &rarr; About &rarr; Name. Your Hubitat name is separate and never overwritten."],
+                [lbl("\"Hubitat\" on my Apple TV"), "That's the pairing", "It's under Settings &rarr; Remotes and Devices &rarr; Remote App and Devices. Removing it there unpairs the hub."],
+                [lbl("iPads and Macs"), "Not listed on purpose", "Only Apple TVs show up."],
+                [lbl("HomePods"), "Use Hubitat's AirPlay integration", "For audio and announcements."],
+                [lbl("Which app is on?"), "Turn on Track current app", "<b>Last Launch From Hubitat</b>, in State Variables, shows the last app Hubitat opened either way."]
+            ]],
 
+        // ---------- Devices ----------
         [id: "removal", label: "Removing Apple TVs", title: "Remove Apple TVs safely", group: "Devices", icon: "pi-trash",
-            body: "<p>Use <b>Remove</b> on the main page, not Hubitat's Devices page. That also clears the saved pairing.</p>" +
-                "<p>${APPLETV_PILL}<br>To tidy up the Apple TV too, remove Hubitat under <b>Settings &rarr; Remotes and Devices &rarr; Remote App and Devices</b>.</p>"],
+            rows: [
+                [he(1), "Tap Remove on the main page", "This clears the saved pairing too."],
+                [atv(2), "Remove Hubitat (optional)", "Settings &rarr; Remotes and Devices &rarr; Remote App and Devices."]
+            ],
+            note: ["warn", "Don't delete it from Hubitat's Devices page. That leaves the saved pairing behind."]],
 
+        // ---------- Logging ----------
         [id: "logging", label: "Log levels", title: "Log levels", group: "Logging", icon: "pi-file",
-            body: "<p>The <b>Log level</b> on the main page is the only logging setting. It applies to this app and every Apple TV device.</p>" +
-                "<p>" + logLevelPill("Errors Only") + " Default. Warnings and errors only, such as an Apple TV going offline.</p>" +
-                "<p>" + logLevelPill("Normal") + " Errors, plus connections, commands, power changes, and Apple TVs paired or removed.</p>" +
-                "<p>" + logLevelPill("Full") + " Everything, including protocol detail. Use while troubleshooting. Turns itself off after 30 minutes.</p>" +
-                "<p>Every log line appears under <b>Apple TV Integration</b> on Hubitat's <b>Logs</b> page, labeled by device, " +
-                "e.g. <code>[Apple TV - Living Room]</code>. <b>View logs</b> in the banner shows all of it in one place.</p>"]
+            intro: "One setting on the main page covers the app and every Apple TV.",
+            rows: [
+                [logLevelPill("Errors Only"), "Only when something's wrong", "The default. Like an Apple TV going offline."],
+                [logLevelPill("Normal"), "Errors, plus things worth knowing", "Connections, commands, power changes, and Apple TVs paired or removed."],
+                [logLevelPill("Full"), "Everything", "Turns itself off after 30 minutes."]
+            ],
+            note: ["info", "It's all under <b>Apple TV Integration</b> on the Logs page. <b>View logs</b> in the banner takes you there."],
+            more: "Each line is labeled by device, like <code>[Apple TV - Living Room]</code>."]
     ]
 }
 
@@ -1052,21 +1068,20 @@ def tipsPage(params = null) {
 }
 
 private String tipsArticleHtml(Map topic) {
-    String extra = ""
-    if (topic.checklist) {
-        extra += "<div class='border-1 surface-border border-round p-3 mb-3'>" + topic.checklist.collect { item ->
-            "<div class='flex align-items-center gap-3 py-2'><i class='pi pi-check-circle hub-text-link text-xl' aria-hidden='true'></i>" +
-            "<div><div class='font-semibold'>${item.title}</div><div class='text-sm text-color-secondary'>${item.detail}</div></div></div>"
-        }.join("") + "</div>"
-    }
-    if (topic.warning) extra += warningMessageHtml(topic.warning)
+    String rows = (topic.rows ?: []).collect { row ->
+        "<div class='tip-row'><div>${row[0]}</div><div><div class='font-semibold'>${row[1]}</div><div class='tip-muted'>${row[2]}</div></div></div>"
+    }.join("")
+    def icons = [ok: "pi-check-circle", info: "pi-info-circle", warn: "pi-exclamation-triangle"]
+    def tones = [ok: "green", info: "blue", warn: "amber"]
+    String box = topic.note ? "<div class='tip-box tip-t-${tones[topic.note[0]]}'><i class='pi ${icons[topic.note[0]]}' aria-hidden='true'></i><div>${topic.note[1]}</div></div>" : ""
+    String more = topic.more ? "<details class='tip-more'><summary>More detail</summary><div>${topic.more}</div></details>" : ""
     """
 <article class='app-tip-card'>
   <div class='app-tip-card-header flex align-items-center gap-3'>
     <i class='pi ${topic.icon} hub-text-link text-xl' aria-hidden='true'></i>
     <h4 class='app-heading font-semibold m-0'>${topic.title}</h4>
   </div>
-  <div class='app-tip-copy'>${topic.body}${extra}</div>
+  <div class='app-tip-copy'>${topic.intro ? "<p>${topic.intro}</p>" : ""}${rows}${box}${more}</div>
 </article>
 """
 }
@@ -1085,6 +1100,22 @@ private String tipsStylesHtml() {
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
   .app-tip-copy .app-message { margin-top: 12px; }
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  .tip-muted { color: var(--text-color-secondary, #6b7280); }
+  .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
+  .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }
+  .tip-lbl { font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-num { display: inline-block; width: 28px; height: 28px; line-height: 28px; border-radius: 50%; text-align: center; font-weight: 600; background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1565c0); }
+  .tip-box { display: flex; gap: 10px; align-items: center; border-radius: 6px; padding: 10px 14px; margin-top: 12px; }
+  .tip-more { margin-top: 14px; }
+  .tip-more summary { cursor: pointer; font-weight: 600; color: var(--hubitat-link-color, #1565c0); }
+  .tip-more > div { padding-top: 10px; color: var(--text-color-secondary, #6b7280); }
+  @media (max-width: 600px) { .tip-row { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   .app-tips-article button.hrefElem { background: var(--surface-card, #fff); box-shadow: none; border: 1px solid var(--surface-border, rgba(0,0,0,.12)); border-radius: 4px; font-family: inherit; }
   .app-tips-article button.hrefElem::before { color: var(--hubitat-link-color, #1565c0); }
   #formApp:has(.app-tips-index) #fieldsetAppButtons { clear: both; }
