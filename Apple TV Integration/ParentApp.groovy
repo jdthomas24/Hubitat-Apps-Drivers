@@ -50,7 +50,7 @@
 import groovy.transform.Field
 
 @Field static final String APP_NAME = "Apple TV Integration"
-@Field static final String APP_VERSION = "1.2.6"
+@Field static final String APP_VERSION = "1.2.7"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/166801"
 @Field static final String COFFEE_URL = "https://www.paypal.com/paypalme/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "start"
@@ -748,7 +748,7 @@ private List tipsTopics() {
     def num  = { n -> "<span class='tip-num'>${n}</span>" }
     def he   = { n -> "<span class='tip-num'>${n}</span> ${HUBITAT_PILL}" }
     def atv  = { n -> "<span class='tip-num'>${n}</span> ${APPLETV_PILL}" }
-    def n4   = { Object... n -> n.collect { "<span class='tip-num'>${it}</span>" }.join(" ") }
+    def n4   = { List n -> n.collect { "<span class='tip-num'>${it}</span>" }.join(" ") }
     def pill = { String t, String tone -> "<span class='tip-pill tip-t-${tone}'>${t}</span>" }
     [
         // ---------- Getting started ----------
@@ -801,11 +801,11 @@ private List tipsTopics() {
         [id: "buttons", label: "Buttons and dashboards", title: "Dashboard buttons and Button Controller", group: "Using it", icon: "pi-th-large",
             intro: "Each Apple TV is also a 12-button device. Push a number and it presses that button on the Siri Remote.",
             rows: [
-                [n4(1, 2, 3, 4), "up, down, left, right", "Move around the screen."],
-                [n4(5, 6), "select, back", "Pick something, or go back."],
-                [n4(7, 8), "homeScreen, tvButton", "See Remote buttons for the difference."],
-                [n4(9, 10), "controlCenter, closeApp", "closeApp needs Track current app turned on."],
-                [n4(11, 12), "volumeUp, volumeDown", "Turn it up or down."]
+                [n4([1, 2, 3, 4]), "up, down, left, right", "Move around the screen."],
+                [n4([5, 6]), "select, back", "Pick something, or go back."],
+                [n4([7, 8]), "homeScreen, tvButton", "See Remote buttons for the difference."],
+                [n4([9, 10]), "controlCenter, closeApp", "closeApp needs Track current app turned on."],
+                [n4([11, 12]), "volumeUp, volumeDown", "Turn it up or down."]
             ],
             note: ["info", "<b>For a dashboard:</b> add the Apple TV as a <b>Button</b> tile and pick the button number."],
             more: "<b>In Button Controller or Rule Machine:</b> use a <b>custom action</b> on the Apple TV device. Pick <b>remoteButton</b> with a name, like <b>down</b>, or <b>push</b> with the number or the name.<br><br>" +

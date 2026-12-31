@@ -1,4 +1,4 @@
-**Release: Apple TV Integration v1.2.6**
+**Release: Apple TV Integration v1.2.7**
 The tips are easier to read.
 
 **Problem:**
@@ -6,6 +6,7 @@ The tips are easier to read.
 
 **The Fix:**
 - Setup is now numbered steps, one action each, tagged **HUBITAT** or **APPLE TV** so you know where to do it.
+- Replaces 1.2.6, which some hubs wouldn't install.
 - **Pairing problems** and **Apple TV not found** start with what to try first.
 - **Scenes and rules** now covers opening an app and controlling playback.
 - All 13 topics have short explanations, and most have a colored box with the main thing to know. The finer points are under **More detail**.

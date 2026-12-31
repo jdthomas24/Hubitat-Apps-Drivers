@@ -1,10 +1,10 @@
 {
   "packageName": "Apple TV Integration",
-  "releaseNotes": "v1.2.6: Tips & Troubleshooting is easier to read, with numbered setup steps and shorter explanations. No changes to Apple TVs or rules. No Done needed. v1.2.5: transportStatus shows paused in apps like the TV app and Plex, and backing out of an app goes straight to stopped. No Done needed.",
+  "releaseNotes": "v1.2.7 (includes 1.2.6): Tips & Troubleshooting is easier to read, with numbered setup steps and shorter explanations. No changes to Apple TVs or rules. No Done needed. v1.2.5: transportStatus shows paused in apps like the TV app and Plex, and backing out of an app goes straight to stopped. No Done needed.",
   "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Apple%20TV%20Integration",
   "communityLink": "https://community.hubitat.com/t/166801",
   "author": "jdthomas24",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "minimumHEVersion": "2.3.0",
   "dateReleased": "2026-12-30",
   "category": "Integrations",
