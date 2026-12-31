@@ -1,3 +1,22 @@
+**Release: Device Health Monitor v1.8.4**
+DHM now knows when you've disabled a device in Hubitat.
+
+**Problem:**
+- A device you disabled on purpose, like holiday lights or something waiting on a repair, ended up as Offline under **Needs attention**.
+
+**The Fix:**
+- **New label.** It now says **Disabled in Hubitat** instead of Offline, Poor or any other rating, on every page, in the web portal and in messages.
+- **New setting.** Turn off **Monitor disabled devices** in **Settings, General** to leave them alone. They stay in your list, but aren't checked, counted as issues or put in messages.
+- **Fresh start.** When you enable a device again, the time it was disabled doesn't count against it.
+- **Banner.** The counts now have colors. If you have disabled devices, it shows how many and where the setting is.
+
+**Action needed:**
+Update through HPM. No Done needed. The setting is on by default, so disabled devices can still show under **Needs attention** until you turn it off.
+
+Thanks to [@John_Land](https://community.hubitat.com/u/john_land) for the suggestion.
+
+---
+
 **Release: Device Health Monitor v1.8.3**
 The tips are easier to read.
 

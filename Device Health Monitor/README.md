@@ -1,6 +1,6 @@
 # Device Health Monitor for Hubitat
 
-> **Status: v1.8.3.** Learns how often each device normally checks in and flags the ones that go quiet. Covers Zigbee, Z-Wave, Matter, Hub Mesh, LAN, Virtual and Hub Variable devices. Companion to [Battery Monitor 2.0](../Battery%20Monitor%202.0), which watches batteries.
+> **Status: v1.8.4.** Learns how often each device normally checks in and flags the ones that go quiet. Covers Zigbee, Z-Wave, Matter, Hub Mesh, LAN, Virtual and Hub Variable devices. Companion to [Battery Monitor 2.0](../Battery%20Monitor%202.0), which watches batteries.
 
 ## What it does
 
@@ -60,6 +60,7 @@ Check one device any time from **Device actions → Check with hub radio**, or r
 ## Locations, snooze and corrections
 
 - **Locations** group devices by room in the Summary, portal and notifications. Define them under Settings → Locations, then assign from Device actions, Bulk actions or the portal.
+- **Monitor disabled devices** (Settings, General, on by default) can leave out devices you've disabled in Hubitat. They show as **Disabled in Hubitat**, not Offline.
 - **Snooze** keeps a device monitored but out of notifications for the time you set.
 - **Correct detection** in Device actions fixes a wrong connection type (for devices detected as Hub Mesh, LAN, Virtual or Hub Variable) or the status shown in the State column. A ⚙ marks anything you set.
 

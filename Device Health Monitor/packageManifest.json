@@ -1,12 +1,12 @@
 {
     "packageName": "Device Health Monitor",
-    "releaseNotes": "v1.8.3: Tips & Troubleshooting is easier to read, with the app's own colored labels and shorter explanations. No changes to monitoring. No Done needed. v1.8.2: Fixed the hub radio check. Z-Wave devices that answered were reported as no answer, and could be marked Offline after 3 checks, because the hub's radio times didn't read correctly. False misses are cleared on their own after updating. No Done needed.",
+    "releaseNotes": "v1.8.4: Devices you've disabled in Hubitat now say Disabled in Hubitat instead of Offline. To leave them out of issues, checks and messages, turn off Monitor disabled devices in Settings, General. Banner counts now have colors. No Done needed. v1.8.3: Tips & Troubleshooting is easier to read, with the app's own colored labels and shorter explanations. No changes to monitoring. No Done needed.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Device%20Health%20Monitor",
     "communityLink": "https://community.hubitat.com/t/release-device-health-monitor/163229",
     "author": "jdthomas24",
-    "version": "1.8.3",
+    "version": "1.8.4",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-30",
+    "dateReleased": "2026-12-31",
     "category": "Convenience",
     "tags": "Monitoring",
     "apps": [

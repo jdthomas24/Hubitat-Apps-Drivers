@@ -1,12 +1,15 @@
 /**
  * Device Health Monitor
- * Version: 1.8.3
+ * Version: 1.8.4
  *
  * Learns each device's normal check-in pattern and flags devices that go quiet, across
  * Zigbee, Z-Wave, Matter, Hub Mesh, LAN, Virtual and Hub Variable. Verifies Poor/Offline
  * devices by state events, refresh/ping, the hub's Z-Wave and Zigbee radio data, or Hue Bridge /
  * Konnected Panel round-trips. Optional OAuth web portal.
  *
+ * v1.8.4 -- Devices disabled in Hubitat are labeled as that, not Offline. "Monitor disabled devices" (General, on by
+ *    default) turned off leaves them out of scans, checks, issues and messages. A device enabled again starts fresh
+ *    (state.disabledAt). Banner counts are colored; the disabled count and hint only show when there are any.
  * v1.8.3 -- Tips redesigned to match Battery Monitor 2.8.8: the app's own colored labels beside short explanations,
  *    one highlighted takeaway per topic, and the fine print folded under More detail. No changes to monitoring.
  * v1.8.2 -- Fixed: hub radio times without a time zone (2026-11-21T05:59:18.088) didn't parse, so every Z-Wave
@@ -82,7 +85,7 @@ definition(
     oauth: true
 )
 
-@Field static final String APP_VERSION = "1.8.3"
+@Field static final String APP_VERSION = "1.8.4"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-device-health-monitor/163229"
 @Field static final String COFFEE_URL = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final String DEFAULT_TIP_TOPIC = "best"
@@ -299,6 +302,44 @@ def formatSnoozeRemaining(deviceId) {
 // ===================== PROTOCOL DETECTION ==================
 // ============================================================
 def getAllMonitoredDevices() { return monitoredDevices ?: [] }
+
+/** Disabled with Hubitat's own Disable control. */
+private boolean isHubDisabled(device) {
+    try { return device.isDisabled() == true } catch (e) { return false }
+}
+
+private boolean monitorDisabled() { settings?.monitorDisabled != false }
+
+/** Disabled in Hubitat, and set to be left alone. */
+private boolean isNotMonitored(device) { !monitorDisabled() && isHubDisabled(device) }
+
+/** Enabled again since the last scan; its old rating no longer applies. */
+private boolean isJustEnabled(device) {
+    return state.disabledAt?.containsKey(device.id as String) && !isHubDisabled(device)
+}
+
+/** Remembers disabled devices. One enabled again keeps its learned pattern, but its time off doesn't count. */
+private void trackDisabled(device) {
+    def key = device.id as String
+    def dm  = state.disabledAt ?: [:]
+    if (isHubDisabled(device)) {
+        if (!dm.containsKey(key)) { dm[key] = now(); state.disabledAt = dm }
+        return
+    }
+    if (!dm.containsKey(key)) return
+    dm.remove(key)
+    state.disabledAt = dm
+    def data = state.history?.get(device.id)
+    if (data) {
+        data.lastSeen = now()
+        if (data.evLast) data.evLast = now()
+        state.history[device.id] = data
+    }
+    def caps = state.deviceCapabilities ?: [:]
+    if (caps[key]?.zwMisses) { caps[key].zwMisses = 0; state.deviceCapabilities = caps }
+    state.verifying?.remove(device.id)
+    logInfo "Device Health Monitor: ${device.displayName} was enabled in Hubitat, monitoring starts fresh"
+}
 
 def getRawProtocol(device) {
     try {
@@ -1422,7 +1463,7 @@ def shouldRunWeekly() {
 // ===================== DEEP VERIFICATION SCAN ==============
 // ============================================================
 def runDeepVerificationScan() {
-    def devList = getAllMonitoredDevices().findAll { getProtocol(it) != "Unknown" }
+    def devList = getAllMonitoredDevices().findAll { getProtocol(it) != "Unknown" && !isNotMonitored(it) }
     if (!devList) return
 
     def targets = devList.findAll { getPingStatus(it.id) in ["declared", "unknown"] || zwNeedsRadioCheck(it) }
@@ -1595,7 +1636,7 @@ def purgeOrphanedState(devList) {
     def activeIds = devList.collect { it.id as String } as Set
 
     ["history", "health", "verifying", "stateHistory", "fairHold",
-     "deviceCapabilities", "dropHistory", "prevHealth", "deviceLocations", "deadBattery", "driverOffline", "radioOnly"].each { stateKey ->
+     "deviceCapabilities", "dropHistory", "prevHealth", "deviceLocations", "deadBattery", "driverOffline", "radioOnly", "disabledAt"].each { stateKey ->
         def map = state[stateKey]
         if (map instanceof Map) {
             def stale = map.keySet().findAll { !((it as String) in activeIds) }
@@ -1651,6 +1692,8 @@ def processScanChunk() {
         if (!device) return
 
         try {
+            trackDisabled(device)
+            if (isNotMonitored(device)) return
             def id       = device.id
             def data     = state.history[id]
             def protocol = getProtocol(device)
@@ -2319,7 +2362,12 @@ private Map healthInfo(device) {
     def id      = device.id as String
     def h       = state.health?.get(device.id) ?: "Pending"
     def samples = state.history?.get(device.id)?.samples?.size() ?: 0
+    if (isHubDisabled(device)) {
+        return [label: "Disabled in Hubitat", tone: "violet", note: monitorDisabled() ? "" : "Not monitored",
+                rank: isActiveIssue(device) ? (h == "Offline" ? 6 : h == "Poor" ? 5 : 4) : 0]
+    }
     if (isDeviceSnoozed(id)) return [label: "Snoozed", tone: "gray", note: formatSnoozeRemaining(id), rank: 0]
+    if (isJustEnabled(device)) return [label: "Pending", tone: "gray", note: "Enabled again, rated on the next scan", rank: 1]
     if (h == "Pending")      return [label: "Pending", tone: "gray", note: "${Math.min(samples, 3)}/3 samples", rank: 1]
 
     def tags = []
@@ -2368,8 +2416,9 @@ private Map healthInfo(device) {
     return [label: h, tone: "green", note: tags.join(" · "), rank: h == "Good" ? 3 : 2]
 }
 
-/** Offline, Poor, or Fair that isn't Quiet-verified or snoozed. */
+/** Offline, Poor, or Fair that isn't Quiet-verified, snoozed, left unmonitored, or just enabled again. */
 private boolean isActiveIssue(device) {
+    if (isNotMonitored(device) || isJustEnabled(device)) return false
     def h = state.health?.get(device.id) ?: "Pending"
     return h in ["Offline", "Poor", "Fair"] && !isQuietVerified(device.id as String) && !isDeviceSnoozed(device.id as String)
 }
@@ -2516,7 +2565,7 @@ def serveDataEndpoint() {
 
         def estate = devList.collect { device ->
             def data         = state.history?.get(device.id)
-            def h            = state.health?.get(device.id) ?: "Pending"
+            def h            = isJustEnabled(device) ? "Pending" : state.health?.get(device.id) ?: "Pending"
             def protocol     = getProtocol(device)
             def snoozed      = isDeviceSnoozed(device.id as String)
             def lastSeenMs   = data?.lastSeen ? (data.lastSeen as Long) : 0
@@ -2544,6 +2593,8 @@ def serveDataEndpoint() {
                 protocolColor:   getProtocolColor(protocol),
                 hasOverride:     hasOverride,
                 snoozed:         snoozed,
+                disabled:        isHubDisabled(device),
+                ignored:         isNotMonitored(device),
                 snoozeRemaining: snoozed ? formatSnoozeRemaining(device.id as String) : "",
                 lastSeen:        lastSeenStr,
                 lastSeenMs:      lastSeenMs,
@@ -2579,6 +2630,7 @@ def serveDataEndpoint() {
             lastScan:   state.lastScanCompleted ? new Date(state.lastScanCompleted as Long).format("MM/dd/yyyy h:mm a", location.timeZone) : "not yet",
             locations:  roomOptions,
             isScanning: state.isScanning ?: false,
+            monitorDisabled: monitorDisabled(),
             estate:     estate
         ]
 
@@ -2624,6 +2676,7 @@ summary:hover{background:#252525}
 .health-Excellent{border-left-color:#22c55e}
 .health-Pending{border-left-color:#94a3b8}
 .health-Snoozed{border-left-color:#8b5cf6;opacity:0.7}
+.health-Disabled{border-left-color:#8b5cf6}
 .row{display:flex;align-items:flex-start;gap:10px}
 .dev-name{font-size:14px;font-weight:bold;color:#fff}
 .dev-meta{font-size:11px;color:#888;margin-top:3px}
@@ -2709,6 +2762,7 @@ function healthIcon(h) {
 function healthLabel(dev) {
     let h = dev.health;
     let icon = healthIcon(h);
+    if (dev.disabled) return "<span style='color:#8b5cf6;font-weight:600;'>🟣 Disabled in Hubitat" + (dev.ignored ? ", not monitored" : "") + "</span>";
     if (dev.snoozed) return "😴 Snoozed (" + dev.snoozeRemaining + ")";
     if (h === 'Pending') return "⏳ Pending";
 
@@ -2773,11 +2827,11 @@ function card(dev) {
     if (dev.description) locDesc.push('📝 ' + dev.description);
     let locHtml = locDesc.length ? "<div style='font-size:11px;color:#888;margin-top:2px;'>" + locDesc.join(' &nbsp;|&nbsp; ') + "</div>" : '';
 
-    return "<div class='dev-card health-" + (dev.snoozed ? 'Snoozed' : dev.health) + "' onclick='openEdit(this)' style='cursor:pointer;' " +
+    return "<div class='dev-card health-" + (dev.disabled ? 'Disabled' : dev.snoozed ? 'Snoozed' : dev.health) + "' onclick='openEdit(this)' style='cursor:pointer;' " +
            "data-id='" + dev.id + "' data-name='" + dev.name.replace(/'/g, "&#39;") + "' " +
            "data-loc='" + (dev.location || '').replace(/'/g, "&#39;") + "' " +
            "data-desc='" + (dev.description || '').replace(/'/g, "&#39;") + "' " +
-           "data-health='" + dev.health + "' data-protocol='" + dev.protocol + "' " +
+           "data-health='" + (dev.disabled ? 'Disabled in Hubitat' : dev.health) + "' data-protocol='" + dev.protocol + "' " +
            "data-lastseen='" + dev.lastSeen + "' data-avginterval='" + dev.avgInterval + "'>" +
            "<div class='row'><div style='flex:1;min-width:0;'>" +
            "<div class='dev-name'>" + dev.name + protoTag(dev) + "</div>" +
@@ -2802,17 +2856,19 @@ function render() {
     if (!db) return;
     let all      = db.estate || [];
     let isQuiet  = d => d.health === 'Fair' && d.pingStatus === 'verified';
-    let isIssue  = d => ['Offline','Poor','Fair'].includes(d.health) && !isQuiet(d) && !d.snoozed;
-    let offline  = all.filter(d => d.health === 'Offline' && !d.snoozed).length;
-    let poor     = all.filter(d => d.health === 'Poor'    && !d.snoozed).length;
-    let fair     = all.filter(d => d.health === 'Fair'    && !d.snoozed && !isQuiet(d)).length;
-    let healthy  = all.filter(d => (['Good','Excellent'].includes(d.health) || isQuiet(d)) && !d.snoozed).length;
+    let isIssue  = d => ['Offline','Poor','Fair'].includes(d.health) && !isQuiet(d) && !d.snoozed && !d.ignored;
+    let offline  = all.filter(d => d.health === 'Offline' && !d.snoozed && !d.disabled).length;
+    let poor     = all.filter(d => d.health === 'Poor'    && !d.snoozed && !d.disabled).length;
+    let fair     = all.filter(d => d.health === 'Fair'    && !d.snoozed && !d.disabled && !isQuiet(d)).length;
+    let healthy  = all.filter(d => (['Good','Excellent'].includes(d.health) || isQuiet(d)) && !d.snoozed && !d.disabled).length;
+    let disabled = all.filter(d => d.disabled).length;
     let total    = all.length;
     let scanning = db.isScanning ? "<span class='scanning-badge'>🔄 Scanning</span>" : "";
     let estate   = all.filter(matches);
 
     let html = "<h2>📡 Device Health</h2>";
-    html += "<p class='subtitle'>Last scan: " + db.lastScan + scanning + "</p>";
+    html += "<p class='subtitle'>Last scan: " + db.lastScan + scanning +
+            (disabled ? "<br><span style='color:#8b5cf6;font-weight:600;'>" + disabled + " disabled in Hubitat" + (db.monitorDisabled ? "" : ", not monitored") + "</span>" : "") + "</p>";
 
     html += "<div class='summary-box'>";
     html += "<div class='summary-card' style='border-bottom-color:#991b1b;'><b>" + offline + "</b><span>Offline</span></div>";
@@ -2847,14 +2903,21 @@ function render() {
     }
 
     if (!issuesOnly) {
-        let snoozed = estate.filter(d => d.snoozed);
+        let snoozed = estate.filter(d => d.snoozed && !d.ignored);
         if (snoozed.length) {
             html += "<details><summary style='border-left-color:#8b5cf6;'>😴 Snoozed <span class='cat-count'>" + snoozed.length + "</span></summary><div style='padding-top:10px;'>";
             snoozed.forEach(d => html += card(d));
             html += "</div></details>";
         }
 
-        let healthy_devs = estate.filter(d => (!['Offline','Poor','Fair'].includes(d.health) || isQuiet(d)) && !d.snoozed);
+        let ignored = estate.filter(d => d.ignored);
+        if (ignored.length) {
+            html += "<details><summary style='border-left-color:#8b5cf6;'>🟣 Disabled in Hubitat <span class='cat-count'>" + ignored.length + "</span></summary><div style='padding-top:10px;'>";
+            ignored.forEach(d => html += card(d));
+            html += "</div></details>";
+        }
+
+        let healthy_devs = estate.filter(d => (!['Offline','Poor','Fair'].includes(d.health) || isQuiet(d)) && !d.snoozed && !d.ignored);
         let groups = {};
         healthy_devs.forEach(d => {
             let k = groupMode === 'protocol' ? d.protocol : groupMode === 'health' ? d.health : (d.location || 'Unassigned');
@@ -2993,11 +3056,14 @@ def scheduledSummary(boolean manual = false) {
         "Good":      [emoji: "🟢", enabled: settings?.notifyGood      ?: false, list: []],
         "Excellent": [emoji: "🟢", enabled: settings?.notifyExcellent ?: false, list: []]
     ]
+    def disabledList = []
 
     devList.each { device ->
-        if (!isDeviceSnoozed(device.id as String)) {
+        if (!isDeviceSnoozed(device.id as String) && !isNotMonitored(device) && !isJustEnabled(device)) {
             def h = state.health?.get(device.id) ?: "Pending"
-            if (sections.containsKey(h)) {
+            if (h in ["Offline", "Poor", "Fair"] && isHubDisabled(device)) {
+                if (sections[h].enabled && isActiveIssue(device)) disabledList << device.displayName.trim()
+            } else if (sections.containsKey(h)) {
                 def stateInfo = getCurrentStateDisplay(device)
                 def stateStr  = stateInfo ? " [${stateInfo.label}]" : ""
                 def lastStr   = state.history?.get(device.id)?.lastSeen
@@ -3014,7 +3080,7 @@ def scheduledSummary(boolean manual = false) {
     }
 
     if (settings?.suppressEmptyReport) {
-        def hasContent = sections.any { h, data -> data.enabled && data.list }
+        def hasContent = disabledList || sections.any { h, data -> data.enabled && data.list }
         if (!hasContent) return false
     }
 
@@ -3024,6 +3090,11 @@ def scheduledSummary(boolean manual = false) {
             if (data.list) { data.list.each { name -> body += "• ${name}\n" } }
             else { body += "None\n" }
         }
+    }
+
+    if (disabledList) {
+        body += "\n🟣 Disabled in Hubitat:\n"
+        disabledList.each { name -> body += "• ${name}\n" }
     }
 
     def pushoverBody = body
@@ -3113,23 +3184,29 @@ void appButtonHandler(String btn) {
 private String dhmBannerHtml() {
     def devs = getAllMonitoredDevices().findAll { getProtocol(it) != "Unknown" }
     if (!devs) return statusBannerHtml(false, "Setup required", "Choose <b>Monitored devices</b> below, then tap <b>Done</b>")
-    int off = 0, poor = 0, fair = 0, snz = 0
+    int off = 0, poor = 0, fair = 0, snz = 0, dis = 0, disIssue = 0
     devs.each { d ->
         try {
+            if (isHubDisabled(d)) { dis++; if (isActiveIssue(d)) disIssue++; return }
             if (isDeviceSnoozed(d.id as String)) { snz++; return }
             if (!isActiveIssue(d)) return
             def h = state.health?.get(d.id)
             if (h == "Offline") { off++ } else if (h == "Poor") { poor++ } else { fair++ }
         } catch (e) { }
     }
-    def parts = ["${countText(devs.size(), 'device')} monitored"]
-    if (off)  parts << "${off} offline"
-    if (poor) parts << "${poor} poor"
-    if (fair) parts << "${fair} fair"
-    if (snz)  parts << "${snz} snoozed"
+    def part  = { String tone, String text -> "<span class='bm-c-${tone}' style='font-weight:600;white-space:nowrap;'>${text}</span>" }
+    def parts = [part("blue", "${countText(devs.size(), 'device')} monitored")]
+    if (off)  parts << part("red", "${off} offline")
+    if (poor) parts << part("red", "${poor} poor")
+    if (fair) parts << part("amber", "${fair} fair")
+    if (snz)  parts << part("gray", "${snz} snoozed")
+    if (dis)  parts << part("violet", "${dis} disabled in Hubitat${monitorDisabled() ? '' : ', not monitored'}")
     if (state.isScanning) parts << "🔄 scanning"
-    boolean ok = !(off || poor || fair)
-    return statusBannerHtml(ok, ok ? "No issues found" : "Attention needed", parts.join(" &middot; "))
+    boolean ok = !(off || poor || fair || disIssue)
+    String hint = !dis ? "" : monitorDisabled() ?
+        "Don't want the disabled ones monitored? Turn off <b>Monitor disabled devices</b> in Settings, General." :
+        "To monitor them again, turn on <b>Monitor disabled devices</b> in Settings, General."
+    return statusBannerHtml(ok, ok ? "No issues found" : "Attention needed", parts.join(" &middot; "), hint)
 }
 
 /** True while a scan is running; a scan stuck past 2 minutes doesn't count. */
@@ -3367,6 +3444,12 @@ def scanSettingsPage() {
                 input "hubUser", "text", title: "Hub username", required: true, width: 6
                 input "hubPass", "password", title: "Hub password", required: true, width: 6
             }
+        }
+        int disN = devs.count { isHubDisabled(it) }
+        section("<b>Disabled devices</b> ${bmPill(disN ? "${disN} disabled in Hubitat" : 'None right now', disN ? 'violet' : 'gray')}", sectionClass: "app-ui-links dhm-card") {
+            input "monitorDisabled", "bool", title: "Monitor disabled devices", defaultValue: true, submitOnChange: true
+            paragraph rawHtml: true, "<div class='bm-hint'>For devices you've disabled in Hubitat. Turned off, they stay in the list, but aren't checked, counted as issues or put in messages. " +
+                "They're monitored again when you enable them.</div>"
         }
         section("<b>App name</b> ${bmPill(bmEsc(app.label ?: 'Device Health Monitor'), 'gray')}", sectionClass: "app-ui-links dhm-card") {
             input "customAppName", "text", title: "Name in your Apps list", required: false, width: 6
@@ -3696,7 +3779,8 @@ def summaryPage() {
             paragraph "<div class='p-message p-message-info app-message' style='font-size:13px;'>" +
                       "<b>Health</b> compares time since the last check-in with the device's usual check-in: Excellent up to 1.5x, Good up to 3x, Fair up to 6x, then Poor. " +
                       "<b>Offline</b> means no activity for the offline threshold. <b>Quiet</b> is Fair but confirmed reachable. " +
-                      "<b>Pending</b> is still learning (3 samples needed). A battery at ${DEAD_BATTERY_PCT}% or lower, or a driver reporting offline, shows <b>Poor</b> at best.<br><br>" +
+                      "<b>Pending</b> is still learning (3 samples needed). A battery at ${DEAD_BATTERY_PCT}% or lower, or a driver reporting offline, shows <b>Poor</b> at best. " +
+                      "<b>Disabled in Hubitat</b> means you turned the device off with Hubitat's own Disable control.<br><br>" +
                       "Tap a count to filter, a column header to sort, or search by name, protocol, or location. <b>Issues only</b> is remembered in this browser." +
                       "</div>"
         }
@@ -3706,12 +3790,13 @@ def summaryPage() {
 private List buildDhmRows() {
     return getAllMonitoredDevices().findAll { getProtocol(it) != "Unknown" }.collect { d ->
         def r = [dev: d, name: d.displayName ?: "Unknown Device", hi: [label: "Pending", tone: "gray", note: "", rank: 1],
-                 issue: false, h: "Pending", snoozed: false, lastMs: 0, usual: null, stateInfo: null, loc: "", protocol: ""]
+                 issue: false, h: "Pending", snoozed: false, disabled: false, lastMs: 0, usual: null, stateInfo: null, loc: "", protocol: ""]
         try {
             r.hi        = healthInfo(d)
             r.issue     = isActiveIssue(d)
             r.h         = state.health?.get(d.id) ?: "Pending"
             r.snoozed   = isDeviceSnoozed(d.id as String)
+            r.disabled  = isHubDisabled(d)
             def data    = state.history?.get(d.id)
             r.lastMs    = data?.lastSeen ? (data.lastSeen as Long) : 0
             r.usual     = data?.userInterval ? formatInterval(data.userInterval) : data?.avgInterval ? formatInterval(data.avgInterval) : null
@@ -3726,9 +3811,9 @@ private List buildDhmRows() {
 }
 
 private String dhmSummaryHtml(List rows) {
-    int nOff  = rows.count { it.issue && it.h == "Offline" }
-    int nPoor = rows.count { it.issue && it.h == "Poor" }
-    int nFair = rows.count { it.issue && it.h == "Fair" }
+    int nOff  = rows.count { it.issue && !it.disabled && it.h == "Offline" }
+    int nPoor = rows.count { it.issue && !it.disabled && it.h == "Poor" }
+    int nFair = rows.count { it.issue && !it.disabled && it.h == "Fair" }
     int nSnz  = rows.count { it.snoozed }
     def nowMs = now()
     def nameLink = { r -> hubLink("/device/edit/${r.dev.id}", bmEsc(r.name)) }
@@ -3809,7 +3894,7 @@ private String dhmSummaryHtml(List rows) {
     } else {
         sb << "<div class='bm-headrow'><div class='bm-h'>Needs attention</div></div><div class='bm-list'>"
         attention.each { r ->
-            def icon = r.h == "Offline" ? "fa-solid fa-plug-circle-xmark bm-c-red" :
+            def icon = r.disabled ? "fa-solid fa-ban bm-c-violet" : r.h == "Offline" ? "fa-solid fa-plug-circle-xmark bm-c-red" :
                        r.h == "Poor"    ? "fa-solid fa-circle-exclamation bm-c-red" : "fa-regular fa-clock bm-c-amber"
             def sub = [bmEsc(r.protocol)]
             if (r.loc) sub << bmEsc(r.loc)
@@ -3838,9 +3923,10 @@ private String dhmSummaryHtml(List rows) {
 """
     rows.each { r ->
         def flags = []
-        if (r.issue && r.h == "Offline") flags << "offline"
-        if (r.issue && r.h == "Poor")    flags << "poor"
-        if (r.issue && r.h == "Fair")    flags << "fair"
+        if (r.issue && !r.disabled && r.h == "Offline") flags << "offline"
+        if (r.issue && !r.disabled && r.h == "Poor")    flags << "poor"
+        if (r.issue && !r.disabled && r.h == "Fair")    flags << "fair"
+        if (r.issue && r.disabled) flags << "disabled"
         if (r.snoozed)                   flags << "snoozed"
 
         def meta = protocolPill(r.dev) + (r.loc ? bmPill(bmEsc(r.loc), "gray") : "")
@@ -3883,7 +3969,7 @@ private String dhmSummaryHtml(List rows) {
       tb.appendChild(r);
       var fl = r.getAttribute('data-flags');
       var ok = (f === 'all' || (' ' + fl + ' ').indexOf(' ' + f + ' ') >= 0) &&
-               (!issuesBox.checked || /offline|poor|fair/.test(fl)) &&
+               (!issuesBox.checked || /offline|poor|fair|disabled/.test(fl)) &&
                r.getAttribute('data-name').indexOf(q) >= 0;
       r.style.display = ok ? '' : 'none';
       if (ok) shown++;
@@ -3927,7 +4013,7 @@ def verificationPage() {
     def all = getAllMonitoredDevices().findAll { getProtocol(it) != "Unknown" }
     def counts = [verified: 0, declared: 0, unverifiable: 0, unknown: 0]
     all.each { d -> def s = getPingStatus(d.id); counts[s] = (counts[s] ?: 0) + 1 }
-    def flagged = all.findAll { getPingStatus(it.id) == "unverifiable" && !(state.health?.get(it.id) in ["Excellent", "Good", "Pending"]) }
+    def flagged = all.findAll { !isNotMonitored(it) && !isJustEnabled(it) && getPingStatus(it.id) == "unverifiable" && !(state.health?.get(it.id) in ["Excellent", "Good", "Pending"]) }
                      .sort { a, b -> a.displayName.trim().toLowerCase() <=> b.displayName.trim().toLowerCase() }
     def notScanned = all.findAll { getPingStatus(it.id) == "unknown" }
                         .sort { a, b -> a.displayName.trim().toLowerCase() <=> b.displayName.trim().toLowerCase() }
@@ -4102,6 +4188,7 @@ def deviceActionsPage(params) {
     def all  = getAllMonitoredDevices().findAll { getProtocol(it) != "Unknown" }
     def rank = { d ->
         if (isDeviceSnoozed(d.id as String)) return 4
+        if (isNotMonitored(d)) return 5
         if (!isActiveIssue(d)) return 3
         def hh = state.health?.get(d.id)
         return hh == "Offline" ? 0 : hh == "Poor" ? 1 : 2
@@ -4130,7 +4217,7 @@ def deviceActionsPage(params) {
                 "<input id='daOvr' type='checkbox' style='margin:0;'>Connection type unsure</label>"
             devList.each { d ->
                 def r   = rank(d)
-                def dot = r == 4 ? "#9ca3af" : r <= 1 ? "#d93025" : r == 2 ? "#e08a00" : "#22a045"
+                def dot = isHubDisabled(d) ? "#8b5cf6" : r == 4 ? "#9ca3af" : r <= 1 ? "#d93025" : r == 2 ? "#e08a00" : "#22a045"
                 def cur = (d.id as String) == (device?.id as String) ? "bm-da-current" : ""
                 def ovr = needsOverrideReview(d) ? " bm-ovr" : ""
                 href name: "daDev_${d.id}", page: "deviceActionsPage", params: [deviceId: d.id as String],
@@ -4384,8 +4471,8 @@ private void bulkQuickSelect(String kind) {
         try {
             def hh = state.health?.get(d.id)
             if (kind == "issues")  return isActiveIssue(d)
-            if (kind == "offline") return isActiveIssue(d) && hh == "Offline"
-            if (kind == "poor")    return isActiveIssue(d) && hh == "Poor"
+            if (kind == "offline") return isActiveIssue(d) && !isHubDisabled(d) && hh == "Offline"
+            if (kind == "poor")    return isActiveIssue(d) && !isHubDisabled(d) && hh == "Poor"
         } catch (e) { }
         return false
     }.collect { it.id as String }
@@ -4561,6 +4648,16 @@ private List tipsTopics() {
                 [num(2), "Pick what to snooze", "Use Device actions for one, or Bulk actions for several."],
                 [bmPill("Snoozed", "gray"), "Still watched, no messages", "It ends on its own when the time is up."]
             ]],
+        [id: "disabled", label: "Disabled devices", title: "Devices disabled in Hubitat", group: "Management", icon: "pi-ban",
+            intro: "For a device you've turned off with Hubitat's own <b>Disable</b> control, like holiday lights or something waiting on a repair.",
+            rows: [
+                [bmPill("Disabled in Hubitat", "violet"), "You turned it off, it didn't fail", "It shows this instead of Offline."],
+                [lbl("Monitor disabled devices"), "Turn it off to leave them alone", "It's in Settings, General. They stay in the list, but aren't checked, counted as issues or put in messages."],
+                [lbl("Enable it again"), "It starts fresh", "The time it was disabled doesn't count against it."]
+            ],
+            note: ["info", "The setting is on to start with, so a disabled device can still show under Needs attention."],
+            more: "<b>After you enable one</b>, it shows Pending until the next scan rates it. It keeps the usual check-in it already learned.<br><br>" +
+                "<b>Snooze or disable?</b> A snooze only stops the messages for a while. Disabling a device in Hubitat stops it from working at all until you enable it."],
         [id: "overrides", label: "Correcting detection", title: "Correcting detection", group: "Management", icon: "pi-cog",
             intro: "The app usually gets it right. When it doesn't, open the device in Device actions and turn on <b>Correct detection</b>.",
             rows: [
@@ -4597,7 +4694,7 @@ private List tipsTopics() {
 // ============================================================
 // ===================== SHARED UI HELPERS ===================
 // ============================================================
-private String statusBannerHtml(boolean ok, String title, String summary) {
+private String statusBannerHtml(boolean ok, String title, String summary, String hint = "") {
     String tone = ok ? "p-message p-message-success app-message" : "p-message p-message-warn app-message"
     String icon = ok ? "pi pi-check-circle hub-text-success" : "fa-solid fa-exclamation-triangle hub-text-warning"
     """
@@ -4610,6 +4707,7 @@ private String statusBannerHtml(boolean ok, String title, String summary) {
   .app-message .hub-text-success, .app-message .hub-text-danger { color: inherit !important; }
   .app-main-support button.hrefElem[name^='_action_href_tips'] { height: 61.5px; padding-bottom: 13.5px; box-sizing: border-box; }
   ${bmCardsCss()}
+  ${bmToneCss()}
   #formApp .form > div:has(> h3:empty):has(+ .app-main-overview) { display: none; }
   #formApp .form > .app-main-overview { margin-bottom: 0.429rem !important; }
   .app-main-overview > .mdl-grid { padding-top: 0.286rem !important; padding-bottom: 0.286rem !important; }
@@ -4625,6 +4723,7 @@ private String statusBannerHtml(boolean ok, String title, String summary) {
     <div class='min-w-0'>
       <div class='app-heading font-semibold'>${title}</div>
       <div class='text-color-secondary mt-1' style='font-size:14px;'>${summary}</div>
+      ${hint ? "<div class='text-color-secondary mt-1' style='font-size:13px;'>${hint}</div>" : ""}
     </div>
   </div>
   <a href='/logs?tab=past&amp;appId=${app.id}' target='_blank' class='hub-text-link font-semibold white-space-nowrap no-underline'>
@@ -4852,7 +4951,7 @@ private String bmEsc(v) {
 }
 
 private String bmPill(String text, String tone) {
-    def t = tone in ["red", "green", "amber", "gray", "blue"] ? tone : "gray"
+    def t = tone in ["red", "green", "amber", "gray", "blue", "violet"] ? tone : "gray"
     "<span class='bm-pill bm-t-${t}'>${text}</span>"
 }
 
@@ -4863,6 +4962,10 @@ private String bmToneCss() {
   .bm-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
   .bm-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
   .bm-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .bm-t-violet { background: rgba(139,92,246,.16); color: #8b5cf6; color: color-mix(in srgb, #8b5cf6 75%, var(--text-color, #1f2937)); }
+  .bm-c-violet { color: #8b5cf6; color: color-mix(in srgb, #8b5cf6 75%, var(--text-color, #1f2937)); }
+  .bm-c-blue  { color: var(--hubitat-link-color, #1a56c4); }
+  .bm-c-gray  { color: var(--text-color-secondary, #4b5563); }
   .bm-c-red   { color: var(--hubitat-validation-color, #b42318); }
   .bm-c-amber { color: var(--hubitat-warning-color, #9a5b00); }
   .bm-c-green { color: var(--hubitat-success-color, #1e7b34); }
