@@ -36,6 +36,8 @@ You choose which of these Hubitat creates on the app's **Equipment** page.
 3. Tap **Done**. The Bridge connects and adds your equipment in about 20 seconds.
 4. Open the app again and tap **Equipment** to turn off anything you don't want in Hubitat.
 
+**Google Home:** Hubitat's built-in Google Home app doesn't accept the Pool and Spa devices. Include **Pool Switch** or **Spa Switch** on the **Equipment** page and share that instead. They are plain on/off switches that control the same thing as the Pool and Spa devices, so they aren't created by default. If a heat source is selected for that body, turning its switch on can also start the heater.
+
 The app's **Tips & Troubleshooting** page (under Help & Support) covers setup, supported firmware, heat control, rules and common problems.
 
 **Finding the IP:** your router's device list (look for IntelliCenter or Pentair), or the Pentair app under Settings → Status → Network. A DHCP reservation keeps it from changing.

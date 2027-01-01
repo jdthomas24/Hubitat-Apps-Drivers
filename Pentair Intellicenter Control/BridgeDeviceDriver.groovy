@@ -11,7 +11,10 @@
       state in case a push is missed.
      -The controller answers a key it doesn't have with "": "<KEY>" (no WATTS on some pumps, no HTRLST),
       so numbers are parsed safely and blank keys dropped. CIRCGRP queries return junk; groups already
-      arrive in the CIRCUIT list as GRPxx. Internal circuits (X00xx, _xxxx) and body circuits are skipped.
+      arrive in the CIRCUIT list as GRPxx. Internal circuits (X00xx, _xxxx) are skipped.
+     -Body circuits (pool, spa) can be plain on/off switches, for apps that refuse the Body devices, such as
+      Hubitat's Google Home. They duplicate the Body switch, so they start excluded and are
+      only created when included on the Equipment page.
      -Catalog (objnam -> kind, name, subtype, type) lives in state, written only when it changes. It feeds
       the app's Equipment page and supplies OBJTYP for pushes that omit it.
      -Excluded objnams are never created. A device created once and later deleted from the Devices page
@@ -446,8 +449,11 @@ private void apply(String objnam, Map params) {
 private void processCircuit(String objnam, Map p) {
     if (!(objnam ==~ /C\d+|GRP\d+|CIRCGRP\d+|FTR\d+/)) return   // internal (X00xx, _xxxx, lowercase)
     String sub = p.SUBTYP ?: cat(objnam)?.s ?: ""
-    if (sub in ["POOL", "SPA"]) return                            // body circuits; the Body device covers them
     String label = ((p.SNAME ?: cat(objnam)?.n ?: objnam) as String).trim()
+    if (sub in ["POOL", "SPA"]) {   // body circuits: optional duplicates of the Body switch, not created until included
+        if (!label.endsWith(" Switch")) label += " Switch"
+        if (!cat(objnam)) exclude(objnam)
+    }
     catalogPut(objnam, "circuit", label, sub, "CIRCUIT")
     if (p.STATUS == null) return
     def child = childFor("Generic Component Switch", "circuit", objnam, label, false)
