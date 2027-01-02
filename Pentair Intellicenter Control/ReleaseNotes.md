@@ -1,82 +1,272 @@
-Release: Pentair IntelliCenter v1.9.0 Start the pool or spa without heat, and plain switches for Google Home.
+**Release: Pentair IntelliCenter v1.9.0**
+Start the pool or spa without heat, and plain switches for Google Home.
 
-Problem:
+**Problem:**
+- Turning the pool or spa on also starts the heater when a heat source is selected on the controller.
+- Hubitat's built-in Google Home app doesn't accept the Pool and Spa devices.
 
-Turning the pool or spa on also starts the heater when a heat source is selected on the controller.
-Hubitat's built-in Google Home app doesn't accept the Pool and Spa devices.
-The Fix:
+**The Fix:**
+- New **Start without heat** toggles on the Equipment page, one for the pool and one for the spa. When one is on, turning that body on from Hubitat turns its heat source off first. **Heat And Start** still heats.
+- New optional **Pool Switch** and **Spa Switch** on the Equipment page: plain on/off switches you can share with Google Home. With Start without heat on, they are named **Pool without heat** and **Spa without heat**. Thanks to bkhall for the switches.
+- All of this is off by default, so nothing changes unless you turn it on.
 
-New Start without heat toggles on the Equipment page, one for the pool and one for the spa. When one is on, turning that body on from Hubitat turns its heat source off first. Heat And Start still heats.
-New optional Pool Switch and Spa Switch on the Equipment page: plain on/off switches you can share with Google Home. With Start without heat on, they are named Pool without heat and Spa without heat. Thanks to bkhall for the switches.
-All of this is off by default, so nothing changes unless you turn it on.
-Good to know:
+**Good to know:**
+- Heat stays off on the controller until you pick a heat source again or use Heat And Start.
+- Starting from the Pentair app, the panel, a schedule or a circuit group isn't affected.
 
-Heat stays off on the controller until you pick a heat source again or use Heat And Start.
-Starting from the Pentair app, the panel, a schedule or a circuit group isn't affected.
-Action needed: Update through HPM. No Done needed. To use the new options, open the app and tap Equipment.
+**Action needed:**
+Update through HPM. No Done needed. To use the new options, open the app and tap **Equipment**.
 
-Release: Pentair IntelliCenter v1.8.3 The tips are easier to read.
+---
 
-Problem:
+**Release: Pentair IntelliCenter v1.8.3**
+The tips are easier to read.
 
-The tips were lists of small print, and Troubleshooting mixed connection, heat and salt problems together.
-The Fix:
+**Problem:**
+- The tips were lists of small print, and Troubleshooting mixed connection, heat and salt problems together.
 
-Every topic now has labels or numbered steps with a short explanation next to each one. The finer points are under More detail.
-Troubleshooting is now two topics: Connection problems and Heat or salt problems.
-Action needed: Update through HPM. No Done needed. Only the tips changed.
+**The Fix:**
+- Every topic now has labels or numbered steps with a short explanation next to each one. The finer points are under **More detail**.
+- Troubleshooting is now two topics: **Connection problems** and **Heat or salt problems**.
 
-Release: Pentair IntelliCenter v1.8.2
+**Action needed:**
+Update through HPM. No Done needed. Only the tips changed.
 
+---
+
+**Release: Pentair IntelliCenter v1.8.2**
 Quieter logs for short connection drops.
-A drop that reconnects within 5 minutes logs at Normal level with a count for the day instead of a warning.
-A warning comes after 5 minutes offline and an error after 30.
-No change to how it reconnects.
-Release: Pentair IntelliCenter v1.8.1 New Tips & Troubleshooting page in the app, the same as the other integrations.
 
-Problem:
+**Problem:**
+- A short drop logged a warning, even when the controller reconnected on its own.
 
-Help & Support only had the community thread and Buy Me a Coffee. Setup help, the supported firmware and troubleshooting were only in the README.
-The Fix:
+**The Fix:**
+- A drop that reconnects within 5 minutes now logs at **Normal** level, with a count for the day.
+- A **warning** comes after 5 minutes offline, and an **error** after 30.
+- No change to how it reconnects.
 
-New Tips & Troubleshooting page under Help & Support, covering setup, supported firmware (1.064 and later, including 3.x; 2.x isn't supported), the Equipment page, heat control, pumps and the chlorinator, rules and dashboards, and troubleshooting.
-It opens at the top of the page. On a phone, picking a topic takes you straight to it.
-No changes to how anything works. The drivers are bumped to 1.8.1 to keep every file on the same version.
-Action needed: Update through HPM. No Done needed.
+**Action needed:**
+Update through HPM.
 
-Release: Pentair IntelliCenter v1.8.0
+---
 
+**Release: Pentair IntelliCenter v1.8.1**
+New Tips & Troubleshooting page in the app, the same as the other integrations.
+
+**Problem:**
+- Help & Support only had the community thread and Buy Me a Coffee. Setup help, the supported firmware and troubleshooting were only in the README.
+
+**The Fix:**
+- New **Tips & Troubleshooting** page under Help & Support, covering setup, supported firmware (1.064 and later, including 3.x; 2.x isn't supported), the Equipment page, heat control, pumps and the chlorinator, rules and dashboards, and troubleshooting.
+- It opens at the top of the page. On a phone, picking a topic takes you straight to it.
+- No changes to how anything works. The drivers are bumped to 1.8.1 to keep every file on the same version.
+
+**Action needed:**
+Update through HPM. No Done needed.
+
+---
+
+**Release: Pentair IntelliCenter v1.8.0**
 Heat control reworked for IntelliCenter 3.x.
-Heat source is now set the same way the Home Assistant integration does it, which fixes heaters that couldn't be turned on from Hubitat on newer firmware.
-Pool and Spa devices show the heat choices your panel offers in heatSources, using your heater names. heaterMode now shows Heating, Idle or Off, so check any rules or dashboards that use it.
-Old heat source names still work.
-Supported firmware: 1.064 and later, including 3.x; the withdrawn 2.x line isn't supported.
+
+**Problem:**
+- On newer firmware, some heaters couldn't be turned on from Hubitat.
+
+**The Fix:**
+- **Heat source** is now set the same way the Home Assistant integration does it.
+- **heatSources** on the Pool and Spa devices shows the heat choices your panel offers, using your heater names.
+- **heaterMode** now shows **Heating**, **Idle** or **Off**.
+- Old heat source names still work.
+- **Supported firmware:** 1.064 and later, including 3.x. The withdrawn 2.x line isn't supported.
+
+**Action needed:**
+Update through HPM. No Done needed. If a rule or dashboard uses **heaterMode**, check it against the new values.
+
 Thanks to CuriousB for testing.
-No Done needed.
-Release: Pentair IntelliCenter v1.7.2
 
+---
+
+**Release: Pentair IntelliCenter v1.7.2**
 Tidier main page banner.
-Spacing and size now match Hubitat's built-in apps, and it stacks cleanly on a phone.
-Same change as Reolink 1.6.17, thanks to gopher.ny.
-No Done needed.
-Release: Pentair IntelliCenter v1.7.1
 
+**Problem:**
+- The banner's spacing and size didn't match Hubitat's built-in apps.
+
+**The Fix:**
+- Spacing and size now match Hubitat's built-in apps.
+- It stacks cleanly on a phone.
+- Same change as Reolink 1.6.17.
+
+**Action needed:**
+Update through HPM. No Done needed.
+
+Thanks to gopher.ny.
+
+---
+
+**Release: Pentair IntelliCenter v1.7.1**
 Gentler on the hub after a reboot.
-The Bridge now waits 3 minutes after the hub starts before connecting, so the controller's live updates don't arrive while the hub is still starting up (one could be dropped with a "Too many events pending" error).
-Done, Initialize and Refresh still connect right away once the hub has been up 5 minutes.
-Also skips building the Full-only message log when Full logging is off.
-No Done needed.
-Release: Pentair IntelliCenter v1.7.0
 
-Choose which equipment Hubitat creates (Equipment page; deleted devices stay deleted).
-One Log level in the app for every device, with all logs under the app.
-Dark mode.
-Reconnects on its own if the controller goes quiet, and devices only change when a command was actually sent.
-Pump shows the running body's water temperature.
-Body devices get plain command names (old ones still work), and Heat Lock now covers every heat change.
-Salt cells reported by the controller get their own Chlorinator device.
-No Done needed: the Bridge switches over on its own within a minute.
-Release: Pentair IntelliCenter v1.6.4
+**Problem:**
+- The controller's live updates could arrive while the hub was still starting up, and one could be dropped with a "Too many events pending" error.
 
-Main page UI refresh (status card, equipment tiles, Help & Support).
-No functional changes.
+**The Fix:**
+- The Bridge now waits 3 minutes after the hub starts before connecting.
+- **Done**, **Initialize** and **Refresh** still connect right away once the hub has been up 5 minutes.
+- The Full-only message log is no longer built when Full logging is off.
+
+**Action needed:**
+Update through HPM. No Done needed.
+
+---
+
+**Release: Pentair IntelliCenter v1.7.0**
+Choose which equipment Hubitat creates, with one log setting for every device.
+
+**The Fix:**
+- **Equipment page:** choose which equipment Hubitat creates. Deleted devices stay deleted.
+- **Log level:** one setting in the app for every device, with all logs under the app.
+- **Dark mode.**
+- **Connection:** reconnects on its own if the controller goes quiet.
+- **Devices** only change when a command was actually sent.
+- **Pump** shows the running body's water temperature.
+- **Body devices** get plain command names. The old ones still work.
+- **Heat Lock** now covers every heat change.
+- **Chlorinator:** salt cells reported by the controller get their own device.
+
+**Action needed:**
+Update through HPM. No Done needed. The Bridge switches over on its own within a minute.
+
+---
+
+**Release: Pentair IntelliCenter v1.6.4**
+Main page refresh.
+
+**The Fix:**
+- New status card, equipment tiles and **Help & Support** section.
+- No functional changes.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.6.3**
+The app moved in the hub sidebar.
+
+**The Fix:**
+- The app now appears under **Integrations** instead of **Apps**.
+- No functional changes.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.6.2**
+Dashboard tile updates.
+
+**The Fix:**
+- Updated the dashboard attributes for the **Pump**, **Spa** and **Pool** tiles.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.6.1**
+Fixed installing through HPM.
+
+**Problem:**
+- The app and drivers didn't all load correctly through HPM.
+
+**The Fix:**
+- All drivers and the app now load correctly through HPM.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.6.0**
+Fixed installing through HPM.
+
+**Problem:**
+- The app and drivers didn't all load correctly through HPM.
+
+**The Fix:**
+- All drivers and the app now load correctly through HPM.
+- Includes the fixes from 1.5.9.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.5.9**
+Air temperature and Refresh fixes, and polling that recovers on its own.
+
+**Problem:**
+- The air temperature sensor wasn't polled automatically.
+- The refresh button didn't work properly for all device types.
+
+**The Fix:**
+- **Air temperature** is now polled automatically.
+- **Refresh** is fixed for all device types.
+- **Polling** now has a watchdog that restarts it if it stops.
+- Added Community and PayPal links to the app and all device pages.
+- Includes the fixes from 1.5.8.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.5.8**
+Fixed turning the pool or spa on from a dashboard.
+
+**Problem:**
+- Tapping the switch on a dashboard failed with an error, because the Body driver called a method that didn't exist.
+- The Heat Lock warning showed the wrong command name.
+- The Bridge watchdog could fire immediately on first boot.
+
+**The Fix:**
+- **On** works from the dashboard switch.
+- **Heat Lock** warning shows the right command.
+- **Bridge watchdog** no longer fires on first boot.
+- **IntelliCenter 2** firmware compatibility fixed.
+- The Bridge no longer rewrites a setting on every update from the controller.
+- **Refresh** requests now go through the Bridge correctly for all device types.
+- Corrected old version numbers in the Body driver logs.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.5.6**
+Air temperature now updates on its own.
+
+**Problem:**
+- The air temperature sensor didn't update automatically.
+- The Pump driver reported the wrong version (1.5.4).
+
+**The Fix:**
+- Sensors are now included in the scheduled poll.
+- The Pump driver shows the right version.
+
+**Action needed:**
+Update through HPM.
+
+---
+
+**Release: Pentair IntelliCenter v1.0.0**
+First release.
+
+**The Fix:**
+- Local connection to Pentair IntelliCenter pool controllers.
+- Finds circuits, bodies, pumps, sensors and the chlorinator on its own.
+- Pool and spa on/off, temperature readings, pump RPM and watts, salt chlorinator and heater control.
+
+**Action needed:**
+None.
