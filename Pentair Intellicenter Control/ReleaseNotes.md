@@ -1,3 +1,22 @@
+**Release: Pentair IntelliCenter v1.9.3**
+Heaters now show up on the right body.
+
+**Problem:**
+- Some controllers list a heater under the pool when it's the spa that uses it. The Equipment page then offered **Pool with heat** instead of **Spa with heat**.
+- On those controllers, the **Spa** device also showed its heat source as **Off** and didn't list the heater, even with the heater selected.
+
+**The Fix:**
+- The integration now also goes by which heater the pool or spa has selected, not just the controller's list.
+- **Spa with heat** shows up for the spa, and **Pool with heat** goes away if the pool doesn't use the heater.
+- **heatSource**, **heatSources** and the **Running with heat** label are right for the spa too.
+- If the controller's list was already right, nothing changes.
+
+**Action needed:**
+- Update through HPM. No Done needed. The Equipment page is right within about a minute. Close it and open it again to see it.
+- Don't see **Spa with heat**? Pick the heater for the spa once in the Pentair app.
+
+---
+
 **Release: Pentair IntelliCenter v1.9.2**
 Simpler pool and spa switches, and a red label when you're running with heat.
 

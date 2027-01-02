@@ -37,7 +37,7 @@
       (the heater's objnam) and MODE, never HTSRC (status only; newer IC2 firmware rejects it with 404). Solar Only /
       Solar Preferred are MODE 3/4 when the body has a solar heater; UltraTemp ETi (HCOMBO) is MODE 7-10 with
       HEATER=00000; Off is HEATER=00000 + MODE=1. Sources are built from the panel's own heater list (HEATER BODY
-      lists the bodies it serves). HTMODE is activity (0 idle, >0 heating), shown as heaterMode Heating/Idle/Off.
+      lists the bodies it serves, but can be wrong, so what a body has selected counts too). HTMODE is activity (0 idle, >0 heating), shown as heaterMode Heating/Idle/Off.
       Set point and source go in one SetParamList; turning heat on from Off restores the last active set point
       (some firmware resets LOTMP while heat is off). Non-200 replies to a command are logged with what was sent.
      -Temperature units follow the hub's scale; values pass through as the controller reports them.
@@ -68,7 +68,7 @@ metadata {
 
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.9.2"
+@Field static final String VERSION     = "1.9.3"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
@@ -479,6 +479,7 @@ private void processBody(String objnam, Map p) {
         if (v != null && h[k] != v.toString()) { h[k] = v.toString(); hChanged = true }
     }
     if (hChanged) { Map all = (state.bodyHeat ?: [:]) as Map; all[objnam] = h; state.bodyHeat = all }
+    noteHeaterUse(objnam, h)
     String src = currentSource(objnam, h)
     if (p.SNAME != null) startSwitches(objnam, label, sub, h, src)   // full read
     else if (hChanged) rereadSoon()
@@ -562,6 +563,11 @@ private void processHeater(String objnam, Map p) {
     Map e = [n: (p.SNAME ?: old.n ?: objnam).toString().trim(), s: (p.SUBTYP ?: old.s ?: "").toString().toUpperCase(),
              b: p.BODY != null ? p.BODY.toString().trim().split(/\s+/).findAll { it }.join(" ") : (old.b ?: ""),
              o: toInt(p.LISTORD) ?: old.o ?: 999]
+    if (old.b != null && old.b != e.b && state.heaterUsers) {   // rewired on the panel: learn who uses it again
+        Map u = state.heaterUsers as Map
+        u.remove(objnam)
+        state.heaterUsers = u
+    }
     if (old != e) { all[objnam] = e; state.heaters = all }
     logF "heater ${objnam} = ${e.n} (${e.s}) serves ${e.b ?: 'no body'}"
     runIn(1, "refreshBodySources")
@@ -584,13 +590,41 @@ def refreshBodySources() {
 
 private Map bodyHeat(String objnam) { new LinkedHashMap((state.bodyHeat?.get(objnam) ?: [:]) as Map) }
 
-// Heaters wired to a body, in the panel's list order.
+// Heaters a body uses, in the panel's list order: the ones whose BODY list names it, or that it has had selected.
+// Some panels list the wrong body (one listed only the pool for a heater selected on the spa). When a body selects a
+// heater that isn't listed for it, that heater's list isn't trusted, and only bodies that have selected it count.
 // If the panel reports no BODY on any heater (older firmware), every heater counts for every body.
 private List heatersFor(String bodyObj) {
     Map all = (state.heaters ?: [:]) as Map
     boolean noBodies = all && all.values().every { !it.b }
-    all.findAll { k, v -> noBodies || ((v.b ?: "") as String).split(" ").contains(bodyObj) }
-        .collect { k, v -> [id: k] + (v as Map) }.sort { it.o as int }
+    sortHeaters(all.findAll { k, v ->
+        List users = heaterUsers(k as String)
+        if (noBodies || users.contains(bodyObj)) return true
+        List listed = listedBodies(v as Map)
+        return listed.contains(bodyObj) && listed.containsAll(users)
+    })
+}
+
+// Every heater this body could be given. Commands use this, so a name that worked before still works.
+private List heatersAllowed(String bodyObj) {
+    Map all = (state.heaters ?: [:]) as Map
+    Set ids = heatersFor(bodyObj).collect { it.id as String } as Set
+    sortHeaters(all.findAll { k, v -> ids.contains(k as String) || listedBodies(v as Map).contains(bodyObj) })
+}
+
+private List sortHeaters(Map heaters) { heaters.collect { k, v -> [id: k] + (v as Map) }.sort { it.o as int } }
+private List listedBodies(Map heater) { ((heater.b ?: "") as String).split(" ").findAll { it } as List }
+private List heaterUsers(String heaterId) { (state.heaterUsers?.get(heaterId) ?: []) as List }
+
+// Remembers that a body had this heater selected, so it still counts while the heat source is Off.
+private void noteHeaterUse(String bodyObj, Map h) {
+    [h.h, h.x].findAll { it && state.heaters?.containsKey(it) }.unique().each { id ->
+        List users = heaterUsers(id as String)
+        if (users.contains(bodyObj)) return
+        Map all = (state.heaterUsers ?: [:]) as Map
+        all[id as String] = users + bodyObj
+        state.heaterUsers = all
+    }
 }
 
 private boolean hasSolar(List hs) { hs.any { it.s == "SOLAR" } }
@@ -641,7 +675,7 @@ private void rememberSetPoint(String objnam, Integer t) {
 // Resolves a source name to the body params that select it. Also takes the 1.7.x names (Heater, Heat Pump,
 // Heat Pump Preferred) so existing rules keep working.
 private Map sourceParams(String bodyObj, String source) {
-    List hs = heatersFor(bodyObj)
+    List hs = heatersAllowed(bodyObj)
     if (source == "Off") return [HEATER: NULL_OBJ, MODE: "1"]
     if (SOLAR_MODES[source] && hasSolar(hs)) return [MODE: SOLAR_MODES[source]]
     if (HCOMBO_MODES[source] && hasCombo(hs)) return [MODE: HCOMBO_MODES[source], HEATER: NULL_OBJ]

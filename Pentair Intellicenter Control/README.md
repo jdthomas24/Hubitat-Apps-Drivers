@@ -1,6 +1,6 @@
 # Pentair IntelliCenter for Hubitat
 
-> **Status: v1.9.2.** Local control of a Pentair IntelliCenter pool controller. No cloud, no account: Hubitat talks straight to the controller on your network.
+> **Status: v1.9.3.** Local control of a Pentair IntelliCenter pool controller. No cloud, no account: Hubitat talks straight to the controller on your network.
 
 ## What you get
 
@@ -49,6 +49,7 @@ When a heater is assigned to the pool or spa, the app's **Equipment** page lists
 | **Spa** | Turns the heat source off and runs the spa with no heat |
 | **Spa with heat** | Runs the spa and heats to the set point, with the selected heater or the last one used |
 
+- Don't see **Spa with heat**? Pick the heater for the spa once in the Pentair app. Some controllers list the heater under the wrong body, so the integration also goes by what's been selected.
 - Turning either one off stops the spa. If it's already running with heat, turning on **Spa** again leaves the heat on.
 - After a start with no heat, the heat source stays off on the controller until you pick one again, or use **Spa with heat** or **Heat And Start**.
 - The Pentair app, the panel, schedules, and any circuit, feature or group that starts the pool or spa use whatever heat source is already selected.

@@ -34,7 +34,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Pentair IntelliCenter"
-@Field static final String APP_VERSION   = "1.9.2"
+@Field static final String APP_VERSION   = "1.9.3"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -367,7 +367,7 @@ private List tipsTopics() {
             note: ["warn", "<b>Haven't turned on Spa with heat?</b> Then turning on Spa also heats it if a heat source is selected on your controller."],
             more: "<b>Already running with heat?</b> Turning on Spa again leaves the heat on. Use <b>Stop Heat</b> to turn off only the heat. Turning off Spa or Spa with heat stops the spa.<br><br>" +
                 "<b>After a start with no heat,</b> the heat source stays off on the controller until you pick one again, or use Spa with heat or Heat And Start.<br><br>" +
-                "<b>Don't see Spa with heat?</b> It's only listed when a heater is assigned to that body on your controller.<br><br>" +
+                "<b>Don't see Spa with heat?</b> Pick the heater for the spa once in the Pentair app, and it's listed within a minute.<br><br>" +
                 "<b>Google Home</b> doesn't accept the Pool and Spa devices. Use <b>Pool Switch</b> and <b>Spa Switch</b>, at the bottom of the Equipment page. They do the same thing as Pool and Spa.<br><br>" +
                 "<b>Heat Lock:</b> if it's on and the heat source is Off, Spa with heat won't start.<br><br>" +
                 "<b>Other ways to start it</b> use the heat source that's already selected. That includes the Pentair app, the panel, schedules, and any circuit, feature or group that turns the pool or spa on."],
