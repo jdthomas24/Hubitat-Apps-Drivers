@@ -845,6 +845,18 @@ private List tipsTopics() {
             ],
             note: ["info", "<b>More than about 10 standalone cameras?</b> An NVR or Home Hub works better. It covers them all with one connection and one login."],
             more: "If a source can't use events and you leave this on, it still ends up polling. It just runs through the 10 tries, and logs them, each time the hub restarts or the app starts up again."],
+        [id: "perimeter", label: "Perimeter protection", title: "Perimeter protection", group: "Devices & connections", icon: "pi-directions",
+            intro: "Line crossing, zone intrusion and zone loitering, with a motion sensor for each line and zone.",
+            rows: [
+                ["Set up", "Reolink app, then the camera", "Draw the lines and zones under <b>Perimeter Protection</b> in the Reolink app. Then turn on <b>Devices for lines and zones</b> under Preferences on the camera's device page."],
+                [lbl("motion"), "active or inactive", "Anything that line or zone detects."],
+                [lbl("person, vehicle, pet"), "active or inactive", "Who or what it is. Only the ones picked for that line or zone in the Reolink app."],
+                [lbl("status"), "OK, or why not", "A line or zone deleted in the Reolink app keeps its device, since rules may use it. Delete the device yourself."]
+            ],
+            note: ["info", "Cameras that can do this list it in <b>supportedFeatures</b>."],
+            more: "These come only over the live event connection. While it's down they show inactive.<br><br>" +
+                "Changes made in the Reolink app are picked up on their own. If one isn't, press Save Preferences on the camera.<br><br>" +
+                "Deleting the device of a line or zone that still exists doesn't last. It comes back the next time they are read."],
         [id: "health", label: "Online or offline", title: "Online or offline", group: "Devices & connections", icon: "pi-heart",
             intro: "Every camera and doorbell has a <b>healthStatus</b> you can use in rules and dashboards.",
             rows: [
@@ -3083,6 +3095,8 @@ private int abilityPermit(Map abilityChn, String key) {
  *   - Person / Vehicle: supportAiPeople / supportAiVehicle > 0.
  *   - Pet: supportAiDogCat OR supportAiAnimal > 0.
  *   - Package: supportAiPackage > 0 (doorbell-specific).
+ *   - Line crossing / Intrusion / Loitering: supportCrossLineDetect / supportIntrusionDetect /
+ *     supportLoiteringDetect > 0 (seen on an Elite Floodlight WiFi).
  *   - Basic/older models can be missing entire families of keys --
  *     abilityPermit()'s missing-key-as-0 handling covers this correctly.
  */
@@ -3106,6 +3120,9 @@ private List<String> computeSupportedFeatures(Map abilityChn) {
     }
     def packageKey = abilityChn.keySet().find { it.toLowerCase().contains("ackage") }
     if (packageKey && abilityPermit(abilityChn, packageKey) > 0) features << "Package Detection"
+    if (abilityPermit(abilityChn, "supportCrossLineDetect") > 0) features << "Line Crossing Detection"
+    if (abilityPermit(abilityChn, "supportIntrusionDetect") > 0) features << "Intrusion Detection"
+    if (abilityPermit(abilityChn, "supportLoiteringDetect") > 0) features << "Loitering Detection"
     return features
 }
 
@@ -3216,7 +3233,11 @@ def componentEventConnectionStatus(child, sourceId, String status) {
     if (status != "connected" && prev == "connected") {
         childrenForSource(sourceId as Integer).each { markPollDueNow(it.deviceNetworkId) }
         runIn(1, "schedulerTick", [overwrite: true])
+        // Polling can't clear these; the camera sends its current state again on reconnect.
+        childrenForSource(sourceId as Integer).each { clearZones(it) }
     }
+    // Later, not now: the bridge is still in the call that connected it.
+    if (status == "connected" && prev != "connected") runIn(3, "readSourceZones", [data: [sourceId: sourceId], overwrite: false])
 }
 
 /** v1.6.14: a source isn't polled for BRIDGE_START_GRACE_MS after its event connection starts. */
@@ -3330,6 +3351,123 @@ private void maybeCheckBatteryOnWake(child) {
     state.nextBatteryCheckDue = battDue
     logFull "Reolink Integration: ${child.displayName} (${dni}) checked battery/charging status opportunistically on a real event wake"
 }
+
+// ---------- Perimeter Protection: line crossing, zone intrusion, zone loitering ----------
+// One "Reolink Zone" device per line or zone, under its camera, when "Devices for lines and zones" is on there.
+// Event connection only, never polled: GetEvents can keep line crossing on after the person has left
+// (starkillerOG/reolink_aio issue 198).
+
+/** Kind, as in the camera's messages -> the cmd_id that reads its settings, and the device name. */
+@Field static final Map<String, Map> ZONE_KINDS = [
+    crossline: [cmd: 527, name: "Reolink Line Crossing"],
+    intrusion: [cmd: 529, name: "Reolink Zone Intrusion"],
+    loitering: [cmd: 531, name: "Reolink Zone Loitering"]
+]
+
+private List zoneDevices(c) { (c.getChildDevices() ?: []).findAll { it.getDataValue("kind") } }
+
+private void clearZones(c) { zoneDevices(c).each { it.receiveDetection([]) } }
+
+/** What changed, "<kind>:<slot>" -> AI types detected now (empty = none). first: anything not listed is inactive. */
+def componentEventZoneUpdate(child, sourceId, channelId, Map detections, Boolean first) {
+    def c = getSourceBridge(sourceId as Integer)?.getChildDevice(childDni(sourceId, channelId as Integer))
+    if (!c || c.getSetting("zoneDevices") != true) return
+    zoneDevices(c).each { zone ->
+        String slot = zone.getDataValue("slot")
+        if (!slot) return
+        String key = "${zone.getDataValue('kind')}:${slot}".toString()
+        if (detections.containsKey(key)) zone.receiveDetection(detections[key] as List)
+        else if (first) zone.receiveDetection([])
+    }
+}
+
+/** The camera says its lines or zones were edited. */
+def componentEventZonesEdited(child, sourceId, channelId) {
+    runIn(3, "readSourceZones", [data: [sourceId: sourceId, channel: channelId], overwrite: false])
+}
+
+/**
+ * Reads the lines and zones of a source's cameras after a connect, or of one channel after an edit. After a connect
+ * battery cameras are left asleep: theirs are read on an edit, when the camera is awake, and on Save Preferences.
+ */
+def readSourceZones(Map data) {
+    childrenForSource(data.sourceId as Integer).each { c ->
+        if (data.channel != null && c.getDataValue("channel") != data.channel.toString()) return
+        if (data.channel == null && powerModeOf(c) == "battery") return
+        if (c.getSetting("zoneDevices") == true) requestZones(c)
+    }
+}
+
+/** Save Preferences on a camera or doorbell. With the setting off, the devices stop updating. */
+def componentReadZones(child, String dni = null) {
+    def c = resolveChild(child, dni)
+    if (c.getSetting("zoneDevices") != true) {
+        zoneDevices(c).findAll { it.getDataValue("slot") }.each { it.receiveZoneGone("Off in the camera's preferences") }
+        return
+    }
+    requestZones(c)
+    runIn(20, "checkZonesFound", [data: [dni: c.deviceNetworkId], overwrite: false])   // replies time out after 15s
+}
+
+/** Says so when turning the setting on gave no devices, whatever the reason. */
+def checkZonesFound(Map data) {
+    def c = resolveChild(null, data.dni as String)
+    if (!c || c.getSetting("zoneDevices") != true || zoneDevices(c).any { it.getDataValue("slot") }) return
+    log.warn "Reolink ${c.displayName}: no lines or zones found. They need the live event connection, a camera with " +
+        "Perimeter Protection, and at least one line or zone drawn in the Reolink app. Then press Save Preferences again."
+}
+
+/** Asks the camera for its lines and zones; the replies go to syncZones(). */
+private void requestZones(c) {
+    def bridge = getSourceBridge(c.getDataValue("sourceId") as Integer)
+    ZONE_KINDS.each { kind, info ->
+        if (bridge?.sendBaichuanCommand(info.cmd as Integer, c.getDataValue("channel") as Integer, "",
+                [kind: "zones", dni: c.deviceNetworkId, zoneKind: kind]) != true) {
+            logFull "Reolink ${c.displayName}: ${kind} settings not read -- the event connection isn't up"
+        }
+    }
+}
+
+/**
+ * Matches one kind's devices to the camera's settings. index is the line or zone's ID: a line deleted and drawn again
+ * got a new index in the same location (Elite Floodlight WiFi). location is the slot events use.
+ */
+private void syncZones(c, String kind, String body) {
+    def root
+    try { root = new XmlSlurper().parseText(body) } catch (e) { root = null }
+    // Only the kind asked for. maxNum is there even with no lines, so an unexpected reply never marks devices as deleted.
+    def list = root?.depthFirst()?.find { it.name() == "${kind.capitalize()}Detect".toString() }
+    if (!list || list.maxNum.size() == 0) {
+        logFull "Reolink ${c.displayName}: ${kind} settings not understood -- raw: ${body?.take(300)}"
+        return
+    }
+    List seen = []
+    list."${kind}DetectItem".each { item ->
+        Integer slot = toIntOrNull(item.location.text())
+        Integer index = toIntOrNull(item.index.text())
+        if (slot == null || index == null) return
+        String name = item.name.text()?.trim() ?: "${kind} ${slot + 1}".toString()
+        String dni = "${c.deviceNetworkId}-${kind}-${index}".toString()
+        seen << dni
+        def zone = c.getChildDevice(dni)
+        if (!zone) {
+            zone = c.createZoneDevice(dni, ZONE_KINDS[kind].name as String, zoneLabel(c, name), kind)
+            if (!zone) return
+            logNormal "Reolink ${c.displayName}: added a device for ${name}"
+        } else if (zone.label == zone.getDataValue("label") && zone.label != zoneLabel(c, name)) {
+            // The line, zone or camera was renamed, and this label was never changed by hand.
+            zone.setLabel(zoneLabel(c, name))
+            zone.updateDataValue("label", zoneLabel(c, name))
+        }
+        zone.receiveZone(name, slot, item.aiType.text().tokenize(",")*.trim())
+    }
+    zoneDevices(c).findAll { it.getDataValue("kind") == kind && it.getDataValue("slot") && !(it.deviceNetworkId in seen) }.each {
+        it.receiveZoneGone("Not in the Reolink app")
+        log.warn "Reolink ${c.displayName}: ${it.displayName} is no longer in the Reolink app. Its device stays, since rules may use it. Delete it if you don't need it."
+    }
+}
+
+private String zoneLabel(c, String name) { "${c.displayName} - ${name}".toString() }
 
 /** v1.6.11: floodlight status push (cmd_id 291): the light's real on/off state, including when the camera turns it off itself. */
 def componentEventSpotlightUpdate(child, sourceId, channelId, Integer status) {
@@ -3597,6 +3735,8 @@ def systemStartHandler(evt) {
     logNormal "Reolink Integration: hub restarted, resuming polling"
     // v1.6.3: sockets don't survive a reboot; saved connection modes must not either.
     state.remove("sourceConnMode")
+    // A detection from before the restart would stay on if the camera doesn't come back.
+    (state.sources ?: []).each { src -> childrenForSource(src.id).each { clearZones(it) } }
     initialize()
 }
 
@@ -4552,6 +4692,10 @@ def componentBaichuanReply(bridge, Map ctx, Integer status, String body) {
             } else {
                 log.warn "Reolink ${c.displayName}: spotlight auto not changed -- the camera refused it over the event connection too (${why})"
             }
+            break
+        case "zones":
+            if (status == 200) syncZones(c, ctx.zoneKind as String, body)
+            else logFull "Reolink ${c.displayName}: ${ctx.zoneKind} settings not read (${why})"
             break
         default:
             break

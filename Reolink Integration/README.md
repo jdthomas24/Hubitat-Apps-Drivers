@@ -12,6 +12,7 @@ This integration is also becoming Hubitat's built-in Reolink integration. This r
 ## Features
 
 - **Real-time detections.** Motion, person, vehicle, pet, package and doorbell press arrive within a second over a live event connection. If that connection drops, the app falls back to polling and switches back on its own.
+- **Perimeter protection.** A motion sensor for each line and zone (line crossing, zone intrusion, zone loitering) drawn under Perimeter Protection in the Reolink app, with `person`, `vehicle` and `pet`. Turn on **Devices for lines and zones** on the camera's device page.
 - **Last motion.** `lastMotionTime` and `lastMotionType` for rules and dashboards.
 - **Online or offline.** `healthStatus` on every camera and doorbell, for rules and dashboards. A sleeping battery device still counts as online.
 - **Doorbell press** as a standard button (pushed 1), so Rule Machine treats it like any doorbell.
@@ -53,10 +54,10 @@ The Device Bridge has Recording (the master record switch, same as On/Off), Push
 
 ## Installation
 
-**Hubitat Package Manager (recommended):** Install, search "Reolink Integration". HPM installs the app and all four drivers.
+**Hubitat Package Manager (recommended):** Install, search "Reolink Integration". HPM installs the app and all five drivers.
 
 **Manual:** add these in order, then add the app under Apps, Add User App:
-1. Drivers Code: ReolinkDeviceBridge.groovy, StandaloneDevices.groovy, CameraDriver.groovy, DoorbellDriver.groovy
+1. Drivers Code: ReolinkDeviceBridge.groovy, StandaloneDevices.groovy, CameraDriver.groovy, DoorbellDriver.groovy, ZoneDriver.groovy
 2. Apps Code: ParentApp.groovy
 
 ## Setup

@@ -103,6 +103,7 @@ def componentSetSiren(child, Boolean on, String dni = null) { parent?.componentS
 def componentSetPir(child, Boolean on, String dni = null) { parent?.componentSetPir(child, on, dni) }
 def componentSetManualRecord(child, Boolean on, Integer seconds, String dni = null) { parent?.componentSetManualRecord(child, on, seconds, dni) }
 def componentCheckBattery(child, String dni = null) { parent?.componentCheckBattery(child, dni) }
+def componentReadZones(child, String dni = null) { parent?.componentReadZones(child, dni) }
 def componentCheckAbilities(child, String dni = null) { parent?.componentCheckAbilities(child, dni) }
 /**
  * v1.5.0: same root cause as the v1.4.3/1.4.6 fixes above --
@@ -141,3 +142,7 @@ def componentGetSourceSecret(sourceId) { return parent?.componentGetSourceSecret
 // v1.6.11: replies to settings a bridge sent over its event connection.
 def componentBaichuanReply(bridge, Map ctx, Integer status, String body) { parent?.componentBaichuanReply(bridge, ctx, status, body) }
 def componentEventSpotlightUpdate(child, sourceId, channelId, Integer status) { parent?.componentEventSpotlightUpdate(child, sourceId, channelId, status) }
+
+// Perimeter Protection lines and zones.
+def componentEventZoneUpdate(child, sourceId, channelId, Map detections, Boolean first) { parent?.componentEventZoneUpdate(child, sourceId, channelId, detections, first) }
+def componentEventZonesEdited(child, sourceId, channelId) { parent?.componentEventZonesEdited(child, sourceId, channelId) }
