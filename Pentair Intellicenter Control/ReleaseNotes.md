@@ -1,3 +1,26 @@
+**Release: Pentair IntelliCenter v1.9.1**
+Choose heat or no heat each time you start the pool or spa.
+
+**Problem:**
+- The 1.9.0 **Start without heat** toggles changed every start from Hubitat, so you couldn't have both choices.
+- Nothing showed whether the pool or spa was running with heat or without it.
+
+**The Fix:**
+- **Separate switches** replace the two toggles: **Pool with heat**, **Pool without heat**, **Spa with heat** and **Spa without heat**. Find them on the Equipment page, under Pool and spa.
+- **They show what's running now.** If the spa is already on with no heat, **Spa without heat** shows on.
+- **With heat** starts the pump and heats to the set point. If the heat source is Off, it picks the last heater you used.
+- **Without heat** turns the heat source off and starts the pump.
+- **Only when a heater is assigned.** With no heater, there's one plain **Pool Switch** or **Spa Switch**.
+- The switches are off on the Equipment page until you turn them on. The **Pool** and **Spa** devices work as they always have.
+- New **With or without heat** tip (Tips & Troubleshooting, How it works) and README section.
+
+**Action needed:**
+- Update through HPM. No Done needed. The new switches show on the Equipment page within about a minute.
+- Used **Start without heat** in 1.9.0? That setting is gone, and turning on **Pool** or **Spa** heats again if a heat source is selected. Use the **without heat** switch instead.
+- Used **Pool Switch** or **Spa Switch** in 1.9.0? It keeps working as a plain on/off switch, and is called that again if it was renamed. Move to the new ones when you can.
+
+---
+
 **Release: Pentair IntelliCenter v1.9.0**
 Start the pool or spa without heat, and plain switches for Google Home.
 

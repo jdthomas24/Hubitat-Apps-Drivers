@@ -46,7 +46,7 @@ metadata {
 
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.9.0"
+@Field static final String VERSION     = "1.9.1"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
@@ -80,7 +80,6 @@ def disableDebugLogging() { }   // 1.6.x job, harmless if it fires once
 // ============================================================
 
 def on() {
-    rememberSource()
     if (parent?.setBodyStatus(device.deviceNetworkId, "ON")) {
         sendEvent(name: "switch", value: "on")
         sendEvent(name: "bodyStatus", value: "On")
@@ -113,7 +112,7 @@ def heatAndStart(degrees) {
     String source = device.currentValue("heatSource")
     if (!source || source in ["Off", "—"]) source = state.lastSource ?: firstHeater() ?: "Heater"
     String dni = device.deviceNetworkId
-    if (parent?.setBodyHeat(dni, source, t) && parent?.setBodyStatus(dni, "ON", true)) {
+    if (parent?.setBodyHeat(dni, source, t) && parent?.setBodyStatus(dni, "ON")) {
         sendEvent(name: "heatingSetpoint", value: t, unit: unit())
         sendEvent(name: "heatSource", value: source)
         sendEvent(name: "switch", value: "on")

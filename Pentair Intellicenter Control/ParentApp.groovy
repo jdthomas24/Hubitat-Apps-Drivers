@@ -34,7 +34,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Pentair IntelliCenter"
-@Field static final String APP_VERSION   = "1.9.0"
+@Field static final String APP_VERSION   = "1.9.1"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -121,29 +121,31 @@ def equipmentPage() {
             section { paragraph "Nothing yet. The list fills in once the Bridge connects and reads your controller." }
         }
         KINDS.each { kind ->
-            Map items = catalog.findAll { k, v -> v.k == kind.k }
+            Map items = catalog.findAll { k, v -> v.k == kind.k || (kind.k == "body" && v.k == "start") }
             if (!items) return
             int on = items.count { k, v -> included(k as String) } as int
             section("<b>${kind.label}</b> <span class='text-color-secondary' style='font-weight:400;font-size:14px;'>${on} of ${items.size()} included</span>") {
+                if (items.any { k, v -> v.k == "start" }) paragraph rawHtml: true, startSwitchHelp()
                 items.sort { a, b -> a.value.n <=> b.value.n }.each { objnam, v ->
-                    input "inc_${objnam}", "bool", title: "${esc(v.n)} <span class='text-color-secondary' style='font-size:13px;'>${objnam}</span>",
+                    input "inc_${objnam}", "bool", title: "${esc(v.n)} <span class='text-color-secondary' style='font-size:13px;'>${itemHint(objnam as String, v as Map)}</span>",
                         defaultValue: true, submitOnChange: true, width: 6
                 }
             }
         }
-        Map bodies = catalog.findAll { k, v -> v.k == "body" }
-        if (bodies) {
-            section("<b>Start without heat</b>") {
-                paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;'>When this is on, turning the pool or spa on " +
-                    "from Hubitat (or a voice assistant) turns its heat source off first. Heat stays off on the controller until you pick a heat " +
-                    "source again or use <b>Heat And Start</b>. Starting it from the Pentair app, the panel or a schedule isn't affected.<br><br>" +
-                    "If you use its plain switch, that is renamed to match, for example <b>Spa Switch</b> becomes <b>Spa without heat</b>.</div>"
-                bodies.sort { a, b -> a.value.n <=> b.value.n }.each { objnam, v ->
-                    input "cold_${objnam}", "bool", title: "Start ${esc(v.n)} without heat", defaultValue: false, submitOnChange: true, width: 6
-                }
-            }
-        }
     }
+}
+
+private String itemHint(String objnam, Map v) {
+    if (v.k == "body") return "${objnam} &middot; full device"
+    if (v.k != "start") return objnam
+    if (objnam.startsWith("cold_")) return "switch &middot; heat off"
+    return v.n.toString().endsWith(" with heat") ? "switch &middot; heats to the set point" : "switch"
+}
+
+private String startSwitchHelp() {
+    "<div class='text-color-secondary' style='font-size:14px;'><b>Pool</b> and <b>Spa</b> are the full devices. Turning one on also heats it if a heat " +
+        "source is selected.<br>The switches are optional and start turned off here. They're for voice, Google Home and simple rules, and show what's " +
+        "running now. <b>With heat</b> and <b>without heat</b> appear when a heater is assigned to that body.</div>"
 }
 
 // Bridge exclusions (devices deleted from the Devices page) -> toggles, then toggles -> Bridge.
@@ -166,17 +168,7 @@ private Map syncEquipment(bridge) {
         try { bridge.setExcluded(want) } catch (e) { logErr "could not update the Bridge's equipment list: ${e.message}" }
     }
     state.pushedExcluded = want
-    syncColdStart(bridge, catalog)
-    return [catalog: bridge.getCatalog() ?: catalog, excluded: want]   // re-read: the plain switches may have been renamed
-}
-
-// Start without heat toggles -> Bridge.
-private void syncColdStart(bridge, Map catalog) {
-    if (!catalog) return   // equipment not read yet: keep what the Bridge has
-    List want = catalog.findAll { k, v -> v.k == "body" }.keySet().collect { it.toString() }.findAll { settings["cold_" + it] == true }.sort()
-    try {
-        if (want != (bridge.getColdStart() ?: []).collect { it.toString() }.sort()) bridge.setColdStart(want)
-    } catch (e) { logErr "could not update Start without heat on the Bridge: ${e.message}" }
+    return [catalog: catalog, excluded: want]
 }
 
 private boolean included(String objnam) { settings["inc_" + objnam] != false }
@@ -204,6 +196,7 @@ def installed() { initialize() }
 def updated() { initialize() }
 
 def initialize() {
+    settings.keySet().findAll { it.startsWith("cold_") }.each { app.removeSetting(it) }   // 1.9.0 toggles
     def bridge = getBridge()
     if (!bridge) {
         try {
@@ -318,7 +311,7 @@ private List tipsTopics() {
                 [pill("Not supported", "red"), "2.x", "Pentair withdrew it. Update your panel to the current 3.x first."]
             ]],
         [id: "equipment", label: "Equipment", title: "Choosing your equipment", group: "Getting started", icon: "pi-list",
-            intro: "The <b>Equipment</b> page lists everything found on your controller. It all starts turned on.",
+            intro: "The <b>Equipment</b> page lists everything found on your controller. Everything starts turned on, except the optional pool and spa switches.",
             rows: [
                 [lbl("Turn something off"), "Its device is removed right away", "It won't come back on its own."],
                 [lbl("Turn it back on"), "The device is made again", "It takes a few seconds."]
@@ -332,16 +325,28 @@ private List tipsTopics() {
                 [lbl("Heat And Start"), "Turns it on and heats to the temperature you give it", "All in one step."],
                 [lbl("Stop Heat"), "Turns the heat off", "The pump keeps running."],
                 [lbl("Set Heat Source"), "Picks which heater to use", "Use Off, or one of the names in <b>heatSources</b>."],
-                [lbl("Heat Lock"), "Stops heat changes from Hubitat", "Stop Heat still works."],
-                [lbl("Start without heat"), "On starts the pump with heat off", "Set it for the pool, the spa or both on the Equipment page."]
+                [lbl("On"), "Starts the pump, and heats if a heat source is selected", "To choose each time, see <b>With or without heat</b>."],
+                [lbl("Heat Lock"), "Stops heat changes from Hubitat", "Stop Heat still works."]
             ],
             note: ["info", "<b>heaterMode says Idle?</b> That's normal. Heat is on, but the heater isn't firing right now."],
             more: "<b>What the device shows</b><br>&bull; <b>heaterMode:</b> Heating, Idle or Off<br>&bull; <b>heatSource:</b> the heater that's selected<br>&bull; <b>heatSources:</b> the choices your panel offers for that body, with your heater names<br><br>" +
                 "<b>Which heater does Heat And Start use?</b> The last one you used. If there isn't one, the first one your panel lists.<br><br>" +
                 "<b>Heat Lock</b> blocks the set point, the heat source and Heat And Start. It doesn't stop a plain On from heating when a heat source is selected.<br><br>" +
-                "<b>Start without heat</b> turns the heat source off on the controller, and it stays off until you pick one again or use Heat And Start. It only covers turning the pool or spa on from Hubitat, not the Pentair app, the panel, schedules or circuit groups.<br><br>" +
-                "<b>Google Home</b> doesn't accept the Pool and Spa devices. Turn on <b>Pool Switch</b> or <b>Spa Switch</b> on the Equipment page and share that instead.<br><br>" +
                 "<b>Temperature limits:</b> set the lowest and highest allowed set point in the device's Preferences."],
+        [id: "startheat", label: "With or without heat", title: "Starting with or without heat", group: "How it works", icon: "pi-power-off",
+            intro: "Turn these on in the <b>Equipment</b> page, under Pool and spa. They start turned off.",
+            rows: [
+                [lbl("Pool, Spa"), "The full device", "On heats only if a heat source is already selected. If it's Off, only the pump runs."],
+                [lbl("With heat"), "On starts the pump and heats to the set point", "If the heat source is Off, it picks the last heater you used."],
+                [lbl("Without heat"), "On turns the heat source off and starts the pump", "Heat stays off until you pick a heat source again, or use With heat or Heat And Start."]
+            ],
+            note: ["info", "<b>The switches show what's running now.</b> If the spa is already on with no heat, <b>Spa without heat</b> shows on and <b>Spa with heat</b> shows off."],
+            more: "<b>Only one shows on at a time.</b> Turning on the other one switches the heat on or off while the pump keeps running. Turning either one off stops the pool or spa, even if the other one is showing on.<br><br>" +
+                "<b>On doesn't always mean heating right now.</b> With heat means a heat source is selected. Once the water reaches the set point, the heater stops until it's needed again.<br><br>" +
+                "<b>Don't see them?</b> They appear when a heater is assigned to that body on your controller. With no heater, there's one plain <b>Pool Switch</b> or <b>Spa Switch</b>.<br><br>" +
+                "<b>Google Home</b> doesn't accept the full Pool and Spa devices. Share these switches instead.<br><br>" +
+                "<b>Heat Lock:</b> if it's on and the heat source is Off, With heat won't start. Without heat still works.<br><br>" +
+                "<b>Other ways to start it</b> use the heat source that's already selected. That includes the Pentair app, the panel, schedules, and any circuit, feature or group that turns the pool or spa on."],
         [id: "pumps", label: "Pumps and chlorinator", title: "Pumps and the chlorinator", group: "How it works", icon: "pi-sync",
             intro: "Both show what the controller reports, as it happens.",
             rows: [

@@ -12,12 +12,14 @@
      -The controller answers a key it doesn't have with "": "<KEY>" (no WATTS on some pumps, no HTRLST),
       so numbers are parsed safely and blank keys dropped. CIRCGRP queries return junk; groups already
       arrive in the CIRCUIT list as GRPxx. Internal circuits (X00xx, _xxxx) are skipped.
-     -Body circuits (pool, spa) can be plain on/off switches, for apps that refuse the Body devices, such as
-      Hubitat's Google Home. They duplicate the Body switch, so they start excluded and are
-      only created when included on the Equipment page.
-     -Start without heat (per body, set in the app, off by default): On from Hubitat writes heat source Off and
-      STATUS=ON together, so if the controller rejects the write nothing starts. Covers the Body device and its
-      plain switch. Heat And Start passes keepHeat. Starts from the panel, Pentair app, schedules or groups aren't covered.
+     -Body circuits (pool, spa) are skipped; they duplicate the Body switch.
+     -Start switches (1.9.1): plain switches per body, for voice and apps that refuse the Body devices, such as
+      Hubitat's Google Home. "X with heat" and "X without heat" when a heater serves the body, otherwise one "X Switch".
+      Keys are heat_<body objnam> and cold_<body objnam>, kind "start", excluded until included on the Equipment page.
+      They show what the body is doing, and only update from a full body read: HEATER and MODE aren't in the live
+      pushes, so a push alone could show the wrong one. A push or command triggers a read (rereadSoon).
+      Off on either one turns the body off. "Without heat" writes heat source Off and STATUS=ON together, so if the
+      controller rejects it nothing starts.
      -Catalog (objnam -> kind, name, subtype, type) lives in state, written only when it changes. It feeds
       the app's Equipment page and supplies OBJTYP for pushes that omit it.
      -Excluded objnams are never created. A device created once and later deleted from the Devices page
@@ -66,12 +68,12 @@ metadata {
 
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.9.0"
+@Field static final String VERSION     = "1.9.1"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
 @Field static final Map PREFIX = [body: "intellicenter-body-", pump: "intellicenter-pump-", circuit: "intellicenter-circuit-",
-                                  sensor: "intellicenter-sensor-", chem: "intellicenter-chem-"]
+                                  sensor: "intellicenter-sensor-", chem: "intellicenter-chem-", start: "intellicenter-start-"]
 @Field static final String NULL_OBJ = "00000"
 @Field static final Map SOLAR_MODES = ["Solar Only": "3", "Solar Preferred": "4"]
 @Field static final Map HCOMBO_MODES = ["Gas Only": "7", "Heat Pump Only": "8", "Hybrid": "9", "Dual": "10"]
@@ -107,7 +109,7 @@ def updated() {
 }
 
 def initialize() {
-    ["msgBuffer", "objectMap", "pendingCmds", "lastPollTime", "htsrcIds", "srcIds"].each { state.remove(it) }
+    ["msgBuffer", "objectMap", "pendingCmds", "lastPollTime", "htsrcIds", "srcIds", "coldStart"].each { state.remove(it) }
     migrate()
     unschedule()
     schedule("0 0/2 * * * ?", "reconnectIfNeeded")
@@ -453,9 +455,14 @@ private void processCircuit(String objnam, Map p) {
     if (!(objnam ==~ /C\d+|GRP\d+|CIRCGRP\d+|FTR\d+/)) return   // internal (X00xx, _xxxx, lowercase)
     String sub = p.SUBTYP ?: cat(objnam)?.s ?: ""
     String label = ((p.SNAME ?: cat(objnam)?.n ?: objnam) as String).trim()
-    if (sub in ["POOL", "SPA"]) {   // body circuits: optional duplicates of the Body switch, not created until included
-        label = bodySwitchName(sub, label)
-        if (!cat(objnam)) exclude(objnam)
+    if (sub in ["POOL", "SPA"] && !getChildDevice(PREFIX.circuit + objnam)) {   // same as the Body switch (one made by 1.9.0 keeps working)
+        catalogDrop(objnam)
+        return
+    }
+    if (sub in ["POOL", "SPA"]) {
+        label = label.replaceAll(/ (Switch|without heat)$/, "") + " Switch"
+        def old = getChildDevice(PREFIX.circuit + objnam)
+        if (old.displayName == cat(objnam)?.n && old.displayName != label) old.setLabel(label)
     }
     catalogPut(objnam, "circuit", label, sub, "CIRCUIT")
     if (p.STATUS == null) return
@@ -469,6 +476,15 @@ private void processBody(String objnam, Map p) {
     String sub = p.SUBTYP ?: cat(objnam)?.s ?: ""
     String label = ((p.SNAME ?: cat(objnam)?.n ?: objnam) as String).trim()
     catalogPut(objnam, "body", label, sub, "BODY")
+    Map h = bodyHeat(objnam)
+    boolean hChanged = false
+    [st: p.STATUS, h: p.HEATER, m: p.MODE, a: p.HTMODE, x: p.HTSRC].each { k, v ->
+        if (v != null && h[k] != v.toString()) { h[k] = v.toString(); hChanged = true }
+    }
+    if (hChanged) { Map all = (state.bodyHeat ?: [:]) as Map; all[objnam] = h; state.bodyHeat = all }
+    String src = currentSource(objnam, h)
+    if (p.SNAME != null) startSwitches(objnam, label, sub, h, src)   // full read
+    else if (hChanged) rereadSoon()
     def body = childFor("Pentair IntelliCenter Body", "body", objnam, label, false)
     if (!body) return
     String u = tempUnit()
@@ -483,13 +499,6 @@ private void processBody(String objnam, Map p) {
     if (lo != null && sendIf(body, "heatingSetpoint", lo, u)) logN "${label} set point ${lo}${u}"
     Integer hi = toInt(p.HITMP)
     if (hi != null) sendIf(body, "maxSetTemp", hi, u)
-    Map h = bodyHeat(objnam)
-    boolean hChanged = false
-    [st: p.STATUS, h: p.HEATER, m: p.MODE, a: p.HTMODE, x: p.HTSRC].each { k, v ->
-        if (v != null && h[k] != v.toString()) { h[k] = v.toString(); hChanged = true }
-    }
-    if (hChanged) { Map all = (state.bodyHeat ?: [:]) as Map; all[objnam] = h; state.bodyHeat = all }
-    String src = currentSource(objnam, h)
     if (sendIf(body, "heatSource", src)) logN "${label} heat source ${src}"
     if (lo != null && src != "Off") rememberSetPoint(objnam, lo)
     sendIf(body, "heaterMode", heatingStatus(h, src))
@@ -651,6 +660,74 @@ private Map sourceParams(String bodyObj, String source) {
 }
 
 // ============================================================
+// Start switches: "Spa with heat", "Spa without heat"
+// ============================================================
+
+// Lists a body's switches for the Equipment page and sets the ones that exist to what the body is doing.
+private void startSwitches(String bodyObj, String name, String sub, Map h, String src) {
+    boolean heaters = heatersFor(bodyObj) as boolean
+    if (src != "Off") rememberHeater(bodyObj, src)
+    boolean running = h.st == "ON"
+    boolean hot = src != "Off"
+    startSwitch("heat_" + bodyObj, name + (heaters ? " with heat" : " Switch"), sub, h.st != null, running && (hot || !heaters))
+    if (heaters) startSwitch("cold_" + bodyObj, name + " without heat", sub, h.st != null, running && !hot)
+}
+
+private void startSwitch(String id, String label, String sub, boolean known, boolean on) {
+    String old = cat(id)?.n
+    if (old == null) exclude(id)   // off until someone turns it on
+    catalogPut(id, "start", label, sub, "START")
+    def child = childFor("Generic Component Switch", "start", id, label, false)
+    if (!child) return
+    if (old && old != label && child.displayName == old) child.setLabel(label)   // keeps a name the user gave it
+    if (known && sendIf(child, "switch", on ? "on" : "off")) logN "${label} turned ${on ? 'on' : 'off'}"
+}
+
+private void rememberHeater(String bodyObj, String src) {
+    Map m = (state.lastHeater ?: [:]) as Map
+    if (m[bodyObj] != src) { m[bodyObj] = src; state.lastHeater = m }
+}
+
+private boolean setStart(String childDni, String status) {
+    String id = objnamFromDni(childDni)
+    boolean cold = id.startsWith("cold_")
+    String bodyObj = id.substring(5)
+    String bodyDni = PREFIX.body + bodyObj
+    boolean ok
+    if (status != "ON") ok = setParam(bodyDni, [STATUS: "OFF"], "off")
+    else if (cold) {
+        try { getChildDevice(bodyDni)?.rememberSource() } catch (e) { logF "could not save the heat source: ${e.message}" }
+        ok = setParam(bodyDni, [HEATER: NULL_OBJ, MODE: "1", STATUS: "ON"], "on without heat")
+    } else ok = pickHeater(bodyObj, bodyDni) && setParam(bodyDni, [STATUS: "ON"], "on")
+    if (ok) rereadSoon()
+    return ok
+}
+
+// Makes sure a heat source is selected: the current one, else the last one used, else the first on the panel.
+private boolean pickHeater(String bodyObj, String bodyDni) {
+    if (!heatersFor(bodyObj) || currentSource(bodyObj, bodyHeat(bodyObj)) != "Off") return true
+    def body = getChildDevice(bodyDni)
+    if (body?.currentValue("heatLock") == "locked") {
+        logE "${body.displayName}: Heat Lock is on and its heat source is Off, so it wasn't started with heat"
+        return false
+    }
+    List choices = heatSourcesFor(bodyObj) - "Off"
+    String last = state.lastHeater?.get(bodyObj)
+    String source = choices.contains(last) ? last : (choices.find { !it.startsWith("Solar") } ?: choices[0])
+    return setBodyHeat(bodyDni, source, null)
+}
+
+// Reads the bodies again shortly, so the switches show the real state. Only when someone uses them.
+private void rereadSoon() {
+    if (getChildDevices().any { it.deviceNetworkId.startsWith(PREFIX.start) }) runIn(2, "rereadBodies")
+}
+
+def rereadBodies() {
+    if (!state.connected) return
+    sendCommand(query("BODY", ["OBJTYP", "SUBTYP", "SNAME", "STATUS", "TEMP", "LOTMP", "HITMP", "HTMODE", "HTSRC", "HEATER", "MODE"]))
+}
+
+// ============================================================
 // Devices, catalog and exclusions
 // ============================================================
 
@@ -660,6 +737,11 @@ private void catalogPut(String objnam, String kind, String name, String sub, Str
     Map c = (state.catalog ?: [:]) as Map
     Map e = [k: kind, n: name, s: sub ?: "", t: type]
     if (c[objnam] != e) { c[objnam] = e; state.catalog = c }
+}
+
+private void catalogDrop(String objnam) {
+    Map c = (state.catalog ?: [:]) as Map
+    if (c.containsKey(objnam)) { c.remove(objnam); state.catalog = c }
 }
 
 // Existing device, a new one, or null when excluded (by the user, or deleted from the Devices page).
@@ -727,75 +809,8 @@ void setExcluded(List list) {
 // Commands (return true when sent)
 // ============================================================
 
-// keepHeat: Heat And Start asked for heat, so Start without heat doesn't apply.
-boolean setBodyStatus(String childDni, String status, Boolean keepHeat = false) {
-    if (status == "ON" && !keepHeat) {
-        Boolean cold = coldStart(childDni)
-        if (cold != null) return cold
-    }
-    return setParam(childDni, [STATUS: status], "status ${status}")
-}
-
-// Bodies set to start without heat (objnams), from the app's Equipment page.
-List getColdStart() { (state.coldStart ?: []) as List }
-void setColdStart(List list) {
-    state.coldStart = (list ?: []).collect { it.toString() }.unique()
-    // The plain switches are named for what they do. A label the user changed is left alone.
-    getCatalog().findAll { k, v -> v.k == "circuit" && v.s in ["POOL", "SPA"] }.collect { k, v -> [id: k, n: v.n, s: v.s] }.each { c ->
-        String name = bodySwitchName(c.s as String, c.n as String)
-        if (name == c.n) return
-        catalogPut(c.id as String, "circuit", name, c.s as String, "CIRCUIT")
-        def child = getChildDevice(PREFIX.circuit + c.id)
-        if (child && child.displayName == c.n) { child.setLabel(name); logN "${c.n} renamed to ${name}" }
-    }
-}
-
-// "Spa Switch", or "Spa without heat" while that body starts without heat.
-private String bodySwitchName(String sub, String name) {
-    String plain = plainName(name)
-    return plain + (getColdStart().contains(bodyMatch(sub, plain)) ? " without heat" : " Switch")
-}
-
-private String plainName(String name) { name.replaceAll(/ (Switch|without heat)$/, "") }
-
-// Starts a body with its heat source off. Null when that doesn't apply, so the caller sends its normal command.
-private Boolean coldStart(String childDni) {
-    List cold = getColdStart()
-    if (!cold) return null
-    String objnam = objnamFromDni(childDni)
-    String bodyObj = objnam ? bodyFor(objnam) : null
-    if (bodyObj == null) return null
-    if (bodyObj == "") {
-        logE "${getChildDevice(childDni)?.displayName ?: objnam}: can't tell which body this is, so it wasn't started (Start without heat is on)"
-        return false
-    }
-    if (!cold.contains(bodyObj) || bodyRunning(bodyObj, childDni)) return null
-    String bodyDni = PREFIX.body + bodyObj
-    // The Body device saves its own source before calling here; the plain switch needs it done.
-    if (childDni != bodyDni) try { getChildDevice(bodyDni)?.rememberSource() } catch (e) { logF "could not save the heat source: ${e.message}" }
-    return setParam(bodyDni, [HEATER: NULL_OBJ, MODE: "1", STATUS: "ON"], "on without heat")
-}
-
-// The body an objnam runs: itself, or the body with the same subtype for a pool/spa circuit.
-// Null = not a body. Empty = a body circuit with no clear match.
-private String bodyFor(String objnam) {
-    Map c = cat(objnam)
-    if (c?.k == "body") return objnam
-    if (c?.k != "circuit" || !(c.s in ["POOL", "SPA"])) return null
-    return bodyMatch(c.s as String, plainName(c.n as String))
-}
-
-private String bodyMatch(String sub, String name) {
-    Map same = getCatalog().findAll { k, v -> v.k == "body" && v.s == sub }
-    if (same.size() > 1) same = same.findAll { k, v -> v.n == name }
-    return same.size() == 1 ? same.keySet().first().toString() : ""
-}
-
-// Already running: leave its heat alone. The saved body status is only kept current while the Body device exists.
-private boolean bodyRunning(String bodyObj, String childDni) {
-    String st = getChildDevice(PREFIX.body + bodyObj) ? bodyHeat(bodyObj).st : null
-    if (st != null) return st == "ON"
-    return getChildDevice(childDni)?.currentValue("switch") == "on"
+boolean setBodyStatus(String childDni, String status) {
+    setParam(childDni, [STATUS: status], "status ${status}")
 }
 
 boolean setBodySetPoint(String childDni, Integer temp) {
@@ -819,7 +834,9 @@ boolean setBodyHeat(String childDni, String source, Integer temp) {
     }
     if (temp != null && source != "Off") params.LOTMP = temp.toString()
     String desc = params.collect { k, v -> "${k}=${v}" }.join(" ")
-    setParam(childDni, params, "heat ${source}${params.LOTMP ? ' at ' + params.LOTMP : ''} (${desc})")
+    boolean ok = setParam(childDni, params, "heat ${source}${params.LOTMP ? ' at ' + params.LOTMP : ''} (${desc})")
+    if (ok) rereadSoon()
+    return ok
 }
 
 boolean setPumpSpeed(String childDni, Integer rpm) {
@@ -834,8 +851,8 @@ private boolean setCircuit(String childDni, String status) {
         logE "turning the chlorinator on or off from Hubitat isn't supported"
         return false
     }
-    Boolean cold = status == "ON" ? coldStart(childDni) : null
-    boolean ok = cold != null ? cold : setParam(childDni, [STATUS: status], status)
+    if (childDni?.startsWith(PREFIX.start)) return setStart(childDni, status)
+    boolean ok = setParam(childDni, [STATUS: status], status)
     if (ok) getChildDevice(childDni)?.sendEvent(name: "switch", value: status == "ON" ? "on" : "off")
     return ok
 }
@@ -856,6 +873,7 @@ def componentRefresh(child) {
     String dni = child?.deviceNetworkId
     String objnam = dni ? objnamFromDni(dni) : null
     if (!objnam) return
+    if (dni.startsWith(PREFIX.start)) { rereadBodies(); return }
     Map keys = [(PREFIX.sensor): ["SENSE", ["OBJTYP", "SUBTYP", "SNAME", "SOURCE"]],
                 (PREFIX.body): ["BODY", ["OBJTYP", "SUBTYP", "SNAME", "STATUS", "TEMP", "LOTMP", "HITMP", "HTMODE", "HTSRC", "HEATER", "MODE"]],
                 (PREFIX.pump): ["PUMP", ["OBJTYP", "SNAME", "STATUS", "RPM", "GPM", "WATTS"]],
