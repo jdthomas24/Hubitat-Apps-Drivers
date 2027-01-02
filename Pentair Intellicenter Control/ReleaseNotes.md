@@ -1,3 +1,24 @@
+**Release: Pentair IntelliCenter v1.9.2**
+Simpler pool and spa switches, and a red label when you're running with heat.
+
+**Problem:**
+- 1.9.1 listed too many pool and spa switches, and it wasn't clear which one to use.
+- Nothing stood out when the pool or spa was running with heat. The dashboard tile even showed heating in green and off in red.
+
+**The Fix:**
+- **One extra switch.** If your spa has a heater, the Equipment page lists **Spa with heat**. Turn it on, and **Spa** runs with no heat while **Spa with heat** heats to the set point. The pool works the same way.
+- **Nothing changes until you turn it on.** Until then, **Pool** and **Spa** work as they always have, and heat if a heat source is selected.
+- **Clear labels** on the Equipment page and the dashboard tile: **Running with heat** in red, **Running, no heat** in green, and **Off** in gray. With no heater assigned, it just says **Running**.
+- **For Google Home** is its own section at the bottom of the Equipment page, with **Pool Switch** and **Spa Switch**. They're off unless you need them.
+- The **With or without heat** tip and README section are updated.
+
+**Action needed:**
+- Update through HPM. No Done needed. The list updates within about a minute. Close the Equipment page and open it again to see it.
+- Turned on **Pool without heat**, **Spa without heat** or **Pool Switch** in 1.9.1? They keep working. Once you turn one off under **Pool and spa**, it's gone from that section.
+- The dashboard tile looks a little different for everyone.
+
+---
+
 **Release: Pentair IntelliCenter v1.9.1**
 Choose heat or no heat each time you start the pool or spa.
 

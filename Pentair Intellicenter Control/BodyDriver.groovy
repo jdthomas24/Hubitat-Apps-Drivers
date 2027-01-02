@@ -46,7 +46,7 @@ metadata {
 
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.9.1"
+@Field static final String VERSION     = "1.9.2"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
@@ -80,6 +80,7 @@ def disableDebugLogging() { }   // 1.6.x job, harmless if it fires once
 // ============================================================
 
 def on() {
+    rememberSource()   // On can turn heat off (see the Bridge)
     if (parent?.setBodyStatus(device.deviceNetworkId, "ON")) {
         sendEvent(name: "switch", value: "on")
         sendEvent(name: "bodyStatus", value: "On")
@@ -112,7 +113,7 @@ def heatAndStart(degrees) {
     String source = device.currentValue("heatSource")
     if (!source || source in ["Off", "—"]) source = state.lastSource ?: firstHeater() ?: "Heater"
     String dni = device.deviceNetworkId
-    if (parent?.setBodyHeat(dni, source, t) && parent?.setBodyStatus(dni, "ON")) {
+    if (parent?.setBodyHeat(dni, source, t) && parent?.setBodyStatus(dni, "ON", true)) {
         sendEvent(name: "heatingSetpoint", value: t, unit: unit())
         sendEvent(name: "heatSource", value: source)
         sendEvent(name: "switch", value: "on")
@@ -210,10 +211,11 @@ def renderTile() {
     def htmode   = device.currentValue("heaterMode") ?: "Off"
     def htsrc    = device.currentValue("heatSource") ?: "Off"
     boolean isOn      = sw == "on"
-    boolean isHeating = isOn && htmode == "Heating"
     String lock    = device.currentValue("heatLock") == "locked" ? " (LOCKED)" : ""
-    String pumpClr = isOn ? "#4ade80" : "#ef4444"
-    String heatClr = isHeating ? "#4ade80" : "#ef4444"
+    boolean hot     = isOn && !(htsrc in ["Off", "—"])
+    boolean heaters = (device.currentValue("heatSources") ?: "").toString().split(", ").any { it && it != "Off" }
+    String label = hot ? "Running with heat" : isOn ? (heaters ? "Running, no heat" : "Running") : "Off"
+    String pill  = hot ? "#b91c1c" : isOn ? "#166534" : "#475569"   // red, green, gray. Keep the tile well under 1024 characters.
     String html = "<div style='width:100%;height:100%;background:#0f172a;border-radius:16px;padding:10px;color:#fff;text-align:center;box-sizing:border-box;font-family:sans-serif;margin-left:1.5px'>" +
         "<div style='font-size:15px;font-weight:800;color:#e2e8f0;margin-bottom:4px'>${device.displayName}${lock}</div>" +
         "<div style='background:#1e3a5f;border-radius:8px;padding:8px;margin-bottom:6px'>" +
@@ -221,7 +223,8 @@ def renderTile() {
         "<td style='width:50%'><div style='font-size:9px;color:#64748b'>NOW</div><div style='font-size:28px;font-weight:800'>${temp.setScale(0, java.math.RoundingMode.HALF_UP)}&#176;</div></td>" +
         "<td style='width:50%'><div style='font-size:9px;color:#64748b'>TARGET</div><div style='font-size:28px;font-weight:800;color:#38bdf8'>${setpt.setScale(0, java.math.RoundingMode.HALF_UP)}&#176;</div></td>" +
         "</tr></table></div>" +
-        "<div style='font-size:10px;color:#94a3b8'>Pump:<b style='color:${pumpClr}'>${isOn ? 'On' : 'Off'}</b> Src:${htsrc} Heat:<b style='color:${heatClr}'>${htmode}</b></div>" +
+        "<b style='font-size:11px;padding:2px 10px;border-radius:9px;background:${pill}'>${label}</b>" +
+        "<div style='font-size:10px;color:#94a3b8;margin-top:4px'>Src:${htsrc} Heater:${htmode}</div>" +
         "</div>"
     if (device.currentValue("tile") != html) sendEvent(name: "tile", value: html)
 }

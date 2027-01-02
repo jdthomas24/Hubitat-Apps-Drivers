@@ -34,12 +34,12 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Pentair IntelliCenter"
-@Field static final String APP_VERSION   = "1.9.1"
+@Field static final String APP_VERSION   = "1.9.2"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
 @Field static final List KINDS = [[k: "body", label: "Pool and spa"], [k: "pump", label: "Pumps"], [k: "circuit", label: "Circuits, features and groups"],
-                                  [k: "sensor", label: "Sensors"], [k: "chem", label: "Chlorinator"]]
+                                  [k: "sensor", label: "Sensors"], [k: "chem", label: "Chlorinator"], [k: "google", label: "For Google Home"]]
 
 preferences {
     page(name: "mainPage")
@@ -110,9 +110,11 @@ def equipmentPage() {
     def bridge = getBridge()
     Map eq = bridge ? syncEquipment(bridge) : [:]
     Map catalog = (eq.catalog ?: [:]) as Map
+    Map states = [:]
+    try { states = bridge?.getBodyStates() ?: [:] } catch (e) { logDbg "pool and spa status not available yet: ${e.message}" }
     dynamicPage(name: "equipmentPage", title: "Equipment", install: false, uninstall: false) {
         section {
-            paragraph rawHtml: true, "<style>${appPageSpacingCss()}</style>" +
+            paragraph rawHtml: true, "<style>${appPageSpacingCss()}${pillCss()}</style>" +
                 "<div class='text-color-secondary' style='font-size:14px;'>Turn off anything you don't want in Hubitat. " +
                 "Its device is removed right away and won't come back. Turning it back on recreates it in a few seconds. " +
                 "Deleting a device from the Devices page turns it off here too.</div>"
@@ -121,13 +123,14 @@ def equipmentPage() {
             section { paragraph "Nothing yet. The list fills in once the Bridge connects and reads your controller." }
         }
         KINDS.each { kind ->
-            Map items = catalog.findAll { k, v -> v.k == kind.k || (kind.k == "body" && v.k == "start") }
+            Map items = catalog.findAll { k, v -> kindOf(v as Map) == kind.k }
             if (!items) return
             int on = items.count { k, v -> included(k as String) } as int
             section("<b>${kind.label}</b> <span class='text-color-secondary' style='font-weight:400;font-size:14px;'>${on} of ${items.size()} included</span>") {
-                if (items.any { k, v -> v.k == "start" }) paragraph rawHtml: true, startSwitchHelp()
+                String help = kind.k == "google" ? googleHelp() : kind.k == "body" ? heatHelp(items) : ""
+                if (help) paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;'>${help}</div>"
                 items.sort { a, b -> a.value.n <=> b.value.n }.each { objnam, v ->
-                    input "inc_${objnam}", "bool", title: "${esc(v.n)} <span class='text-color-secondary' style='font-size:13px;'>${itemHint(objnam as String, v as Map)}</span>",
+                    input "inc_${objnam}", "bool", title: "${esc(v.n)} <span class='text-color-secondary' style='font-size:13px;'>${v.k == 'start' ? '' : objnam}</span>${statusPill(states[objnam])}",
                         defaultValue: true, submitOnChange: true, width: 6
                 }
             }
@@ -135,17 +138,25 @@ def equipmentPage() {
     }
 }
 
-private String itemHint(String objnam, Map v) {
-    if (v.k == "body") return "${objnam} &middot; full device"
-    if (v.k != "start") return objnam
-    if (objnam.startsWith("cold_")) return "switch &middot; heat off"
-    return v.n.toString().endsWith(" with heat") ? "switch &middot; heats to the set point" : "switch"
+private String kindOf(Map v) { v.k == "start" ? "body" : v.k == "circuit" && v.s in ["POOL", "SPA"] ? "google" : v.k }
+
+private String statusPill(s) {
+    Map p = [hot: ["Running with heat", "red"], cold: ["Running, no heat", "green"], run: ["Running", "green"], off: ["Off", "gray"]]
+    List e = p[s?.toString()]
+    return e ? " <span class='tip-pill tip-t-${e[1]}' style='margin-left:6px;'>${e[0]}</span>" : ""
 }
 
-private String startSwitchHelp() {
-    "<div class='text-color-secondary' style='font-size:14px;'><b>Pool</b> and <b>Spa</b> are the full devices. Turning one on also heats it if a heat " +
-        "source is selected.<br>The switches are optional and start turned off here. They're for voice, Google Home and simple rules, and show what's " +
-        "running now. <b>With heat</b> and <b>without heat</b> appear when a heater is assigned to that body.</div>"
+private String heatHelp(Map items) {
+    String heat = items.values().find { it.n.toString().endsWith(" with heat") }?.n
+    if (!heat) return ""
+    String name = esc(heat.replaceAll(/ with heat$/, ""))
+    return "<b>${name} with heat</b> is optional. Turn it on here to choose each time: <b>${name}</b> then starts with no heat, and " +
+        "<b>${name} with heat</b> heats to the set point. Leave it off and <b>${name}</b> works as it always has, and heats if a heat source is selected."
+}
+
+private String googleHelp() {
+    "Hubitat's Google Home app doesn't accept the Pool and Spa devices. If you use Google Home, turn these on and share them instead. " +
+        "They do the same thing as Pool and Spa. Everyone else can leave them off."
 }
 
 // Bridge exclusions (devices deleted from the Devices page) -> toggles, then toggles -> Bridge.
@@ -282,6 +293,17 @@ private String esc(v) {
 // Tips & Troubleshooting (same page as Sofabaton and Bambu)
 // ============================================================================
 
+private String pillCss() {
+    """
+  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
+  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
+  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
+  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
+  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
+  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+"""
+}
+
 @Field static final String DEFAULT_TIP_TOPIC = "setup"
 
 /**
@@ -325,7 +347,7 @@ private List tipsTopics() {
                 [lbl("Heat And Start"), "Turns it on and heats to the temperature you give it", "All in one step."],
                 [lbl("Stop Heat"), "Turns the heat off", "The pump keeps running."],
                 [lbl("Set Heat Source"), "Picks which heater to use", "Use Off, or one of the names in <b>heatSources</b>."],
-                [lbl("On"), "Starts the pump, and heats if a heat source is selected", "To choose each time, see <b>With or without heat</b>."],
+                [lbl("On"), "Starts the pump, and heats if a heat source is selected", "Unless you use the with heat switch. See <b>With or without heat</b>."],
                 [lbl("Heat Lock"), "Stops heat changes from Hubitat", "Stop Heat still works."]
             ],
             note: ["info", "<b>heaterMode says Idle?</b> That's normal. Heat is on, but the heater isn't firing right now."],
@@ -334,18 +356,20 @@ private List tipsTopics() {
                 "<b>Heat Lock</b> blocks the set point, the heat source and Heat And Start. It doesn't stop a plain On from heating when a heat source is selected.<br><br>" +
                 "<b>Temperature limits:</b> set the lowest and highest allowed set point in the device's Preferences."],
         [id: "startheat", label: "With or without heat", title: "Starting with or without heat", group: "How it works", icon: "pi-power-off",
-            intro: "Turn these on in the <b>Equipment</b> page, under Pool and spa. They start turned off.",
+            intro: "If your spa has a heater, turn on <b>Spa with heat</b> in the <b>Equipment</b> page. The pool works the same way.",
             rows: [
-                [lbl("Pool, Spa"), "The full device", "On heats only if a heat source is already selected. If it's Off, only the pump runs."],
-                [lbl("With heat"), "On starts the pump and heats to the set point", "If the heat source is Off, it picks the last heater you used."],
-                [lbl("Without heat"), "On turns the heat source off and starts the pump", "Heat stays off until you pick a heat source again, or use With heat or Heat And Start."]
+                [lbl("Spa"), "On runs the spa with no heat", "It turns the heat source off first."],
+                [lbl("Spa with heat"), "On runs the spa and heats to the set point", "It uses the heater that's selected, or the last one you used."],
+                [pill("Running with heat", "red"), "A heat source is on", "The heater rests once the water reaches the set point."],
+                [pill("Running, no heat", "green"), "Only the pump is running", "With no heater assigned, it just says Running."],
+                [pill("Off", "gray"), "Not running", "The colors are on the Equipment page and the dashboard tile."]
             ],
-            note: ["info", "<b>The switches show what's running now.</b> If the spa is already on with no heat, <b>Spa without heat</b> shows on and <b>Spa with heat</b> shows off."],
-            more: "<b>Only one shows on at a time.</b> Turning on the other one switches the heat on or off while the pump keeps running. Turning either one off stops the pool or spa, even if the other one is showing on.<br><br>" +
-                "<b>On doesn't always mean heating right now.</b> With heat means a heat source is selected. Once the water reaches the set point, the heater stops until it's needed again.<br><br>" +
-                "<b>Don't see them?</b> They appear when a heater is assigned to that body on your controller. With no heater, there's one plain <b>Pool Switch</b> or <b>Spa Switch</b>.<br><br>" +
-                "<b>Google Home</b> doesn't accept the full Pool and Spa devices. Share these switches instead.<br><br>" +
-                "<b>Heat Lock:</b> if it's on and the heat source is Off, With heat won't start. Without heat still works.<br><br>" +
+            note: ["warn", "<b>Haven't turned on Spa with heat?</b> Then turning on Spa also heats it if a heat source is selected on your controller."],
+            more: "<b>Already running with heat?</b> Turning on Spa again leaves the heat on. Use <b>Stop Heat</b> to turn off only the heat. Turning off Spa or Spa with heat stops the spa.<br><br>" +
+                "<b>After a start with no heat,</b> the heat source stays off on the controller until you pick one again, or use Spa with heat or Heat And Start.<br><br>" +
+                "<b>Don't see Spa with heat?</b> It's only listed when a heater is assigned to that body on your controller.<br><br>" +
+                "<b>Google Home</b> doesn't accept the Pool and Spa devices. Use <b>Pool Switch</b> and <b>Spa Switch</b>, at the bottom of the Equipment page. They do the same thing as Pool and Spa.<br><br>" +
+                "<b>Heat Lock:</b> if it's on and the heat source is Off, Spa with heat won't start.<br><br>" +
                 "<b>Other ways to start it</b> use the heat source that's already selected. That includes the Pentair app, the panel, schedules, and any circuit, feature or group that turns the pool or spa on."],
         [id: "pumps", label: "Pumps and chlorinator", title: "Pumps and the chlorinator", group: "How it works", icon: "pi-sync",
             intro: "Both show what the controller reports, as it happens.",
@@ -477,12 +501,7 @@ private String tipsStylesHtml() {
   .app-tip-copy { padding: 16px; line-height: 1.55; overflow-wrap: anywhere; }
   .app-tip-copy p { margin: 0 0 16px; }
   .app-tip-copy p:last-child { margin-bottom: 0; }
-  .tip-t-red   { background: rgba(211,47,47,.14); color: var(--hubitat-validation-color, #b42318); }
-  .tip-t-green { background: rgba(34,160,69,.15); color: var(--hubitat-success-color, #1e7b34); }
-  .tip-t-amber { background: rgba(224,138,0,.16); color: var(--hubitat-warning-color, #9a5b00); }
-  .tip-t-gray  { background: rgba(128,128,128,.15); color: var(--text-color-secondary, #4b5563); }
-  .tip-t-blue  { background: rgba(26,115,232,.14); color: var(--hubitat-link-color, #1a56c4); }
-  .tip-pill { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; }
+  ${pillCss()}
   .tip-muted { color: var(--text-color-secondary, #6b7280); }
   .tip-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--surface-border, #e4e7ec); }
   .app-tip-copy > .tip-row:first-child { border-top: 0; padding-top: 0; }

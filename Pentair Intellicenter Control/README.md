@@ -1,13 +1,14 @@
 # Pentair IntelliCenter for Hubitat
 
-> **Status: v1.9.1.** Local control of a Pentair IntelliCenter pool controller. No cloud, no account: Hubitat talks straight to the controller on your network.
+> **Status: v1.9.2.** Local control of a Pentair IntelliCenter pool controller. No cloud, no account: Hubitat talks straight to the controller on your network.
 
 ## What you get
 
 | Device | What it does |
 |---|---|
 | **Pool / Spa** (Body) | On/off (runs the pump), water temperature, set point, heat source, Heat Lock, dashboard tile |
-| **Pool / Spa with heat, without heat** | Optional on/off switches that start the pool or spa with or without heat |
+| **Pool / Spa with heat** | Optional switch that starts the pool or spa with heat, when it has a heater |
+| **Pool Switch / Spa Switch** | Optional plain on/off switches for Google Home |
 | **Pump** | RPM, GPM and watts (when the pump reports them), running body's water temperature, speed control, dashboard tile |
 | **Circuits, features and groups** | A switch for each (lights, waterfalls, cleaner, blower, light shows, circuit groups) |
 | **Sensors** | Air and solar temperature |
@@ -39,22 +40,22 @@ You choose which of these Hubitat creates on the app's **Equipment** page.
 
 ## With or without heat
 
-> ⚠️ **Turning the pool or spa on can start the heater.** If a heat source is selected for it on the controller, a plain **On** heats it to its set point. Heat Lock doesn't prevent this. To choose each time, use the switches below.
+> ⚠️ **Turning the pool or spa on can start the heater.** If a heat source is selected for it on the controller, a plain **On** heats it to its set point. Heat Lock doesn't prevent this. To choose each time, turn on the **with heat** switch below.
 
-Turn these on in the app's **Equipment** page, under **Pool and spa**. They are off by default.
+When a heater is assigned to the pool or spa, the app's **Equipment** page lists one extra switch for it, such as **Spa with heat**. It's off by default. Once you turn it on:
 
-| Device | What On does | Shows on when |
-|---|---|---|
-| **Pool** / **Spa** | Starts the pump. Heats if a heat source is already selected | It's running |
-| **Pool with heat** / **Spa with heat** | Starts the pump and heats to the set point. If the heat source is Off, picks the last heater used | It's running with a heat source selected |
-| **Pool without heat** / **Spa without heat** | Turns the heat source off and starts the pump | It's running with the heat source off |
+| Device | What On does |
+|---|---|
+| **Spa** | Turns the heat source off and runs the spa with no heat |
+| **Spa with heat** | Runs the spa and heats to the set point, with the selected heater or the last one used |
 
-- The two switches appear when a heater is assigned to that body. With no heater, there's one plain **Pool Switch** or **Spa Switch**.
-- Turning on the other switch while it's running switches the heat on or off. Turning either one off stops the pool or spa.
-- After a start without heat, heat stays off until you pick a heat source again, or use the **with heat** switch or **Heat And Start**.
+- Turning either one off stops the spa. If it's already running with heat, turning on **Spa** again leaves the heat on.
+- After a start with no heat, the heat source stays off on the controller until you pick one again, or use **Spa with heat** or **Heat And Start**.
 - The Pentair app, the panel, schedules, and any circuit, feature or group that starts the pool or spa use whatever heat source is already selected.
 
-**Google Home:** Hubitat's built-in Google Home app doesn't accept the full Pool and Spa devices. Share these switches instead.
+The Equipment page and the dashboard tile show what's happening: **Running with heat** (red), **Running, no heat** (green) or **Off** (gray). With no heater assigned, it just says **Running**.
+
+**Google Home:** Hubitat's built-in Google Home app doesn't accept the Pool and Spa devices. Turn on **Pool Switch** or **Spa Switch**, in the **For Google Home** section at the bottom of the Equipment page, and share that instead. They do the same thing as Pool and Spa.
 
 The app's **Tips & Troubleshooting** page (under Help & Support) covers setup, supported firmware, heat control, rules and common problems.
 
