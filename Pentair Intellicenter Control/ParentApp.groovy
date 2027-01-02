@@ -34,7 +34,7 @@ definition(
 import groovy.transform.Field
 
 @Field static final String APP_NAME      = "Pentair IntelliCenter"
-@Field static final String APP_VERSION   = "1.8.3"
+@Field static final String APP_VERSION   = "1.9.0"
 @Field static final String COMMUNITY_URL = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String COFFEE_URL    = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS      = ["Errors Only", "Normal", "Full"]
@@ -131,6 +131,18 @@ def equipmentPage() {
                 }
             }
         }
+        Map bodies = catalog.findAll { k, v -> v.k == "body" }
+        if (bodies) {
+            section("<b>Start without heat</b>") {
+                paragraph rawHtml: true, "<div class='text-color-secondary' style='font-size:14px;'>When this is on, turning the pool or spa on " +
+                    "from Hubitat (or a voice assistant) turns its heat source off first. Heat stays off on the controller until you pick a heat " +
+                    "source again or use <b>Heat And Start</b>. Starting it from the Pentair app, the panel or a schedule isn't affected.<br><br>" +
+                    "If you use its plain switch, that is renamed to match, for example <b>Spa Switch</b> becomes <b>Spa without heat</b>.</div>"
+                bodies.sort { a, b -> a.value.n <=> b.value.n }.each { objnam, v ->
+                    input "cold_${objnam}", "bool", title: "Start ${esc(v.n)} without heat", defaultValue: false, submitOnChange: true, width: 6
+                }
+            }
+        }
     }
 }
 
@@ -154,7 +166,17 @@ private Map syncEquipment(bridge) {
         try { bridge.setExcluded(want) } catch (e) { logErr "could not update the Bridge's equipment list: ${e.message}" }
     }
     state.pushedExcluded = want
-    return [catalog: catalog, excluded: want]
+    syncColdStart(bridge, catalog)
+    return [catalog: bridge.getCatalog() ?: catalog, excluded: want]   // re-read: the plain switches may have been renamed
+}
+
+// Start without heat toggles -> Bridge.
+private void syncColdStart(bridge, Map catalog) {
+    if (!catalog) return   // equipment not read yet: keep what the Bridge has
+    List want = catalog.findAll { k, v -> v.k == "body" }.keySet().collect { it.toString() }.findAll { settings["cold_" + it] == true }.sort()
+    try {
+        if (want != (bridge.getColdStart() ?: []).collect { it.toString() }.sort()) bridge.setColdStart(want)
+    } catch (e) { logErr "could not update Start without heat on the Bridge: ${e.message}" }
 }
 
 private boolean included(String objnam) { settings["inc_" + objnam] != false }
@@ -310,12 +332,15 @@ private List tipsTopics() {
                 [lbl("Heat And Start"), "Turns it on and heats to the temperature you give it", "All in one step."],
                 [lbl("Stop Heat"), "Turns the heat off", "The pump keeps running."],
                 [lbl("Set Heat Source"), "Picks which heater to use", "Use Off, or one of the names in <b>heatSources</b>."],
-                [lbl("Heat Lock"), "Stops heat changes from Hubitat", "Stop Heat still works."]
+                [lbl("Heat Lock"), "Stops heat changes from Hubitat", "Stop Heat still works."],
+                [lbl("Start without heat"), "On starts the pump with heat off", "Set it for the pool, the spa or both on the Equipment page."]
             ],
             note: ["info", "<b>heaterMode says Idle?</b> That's normal. Heat is on, but the heater isn't firing right now."],
             more: "<b>What the device shows</b><br>&bull; <b>heaterMode:</b> Heating, Idle or Off<br>&bull; <b>heatSource:</b> the heater that's selected<br>&bull; <b>heatSources:</b> the choices your panel offers for that body, with your heater names<br><br>" +
                 "<b>Which heater does Heat And Start use?</b> The last one you used. If there isn't one, the first one your panel lists.<br><br>" +
-                "<b>Heat Lock</b> blocks the set point, the heat source and Heat And Start.<br><br>" +
+                "<b>Heat Lock</b> blocks the set point, the heat source and Heat And Start. It doesn't stop a plain On from heating when a heat source is selected.<br><br>" +
+                "<b>Start without heat</b> turns the heat source off on the controller, and it stays off until you pick one again or use Heat And Start. It only covers turning the pool or spa on from Hubitat, not the Pentair app, the panel, schedules or circuit groups.<br><br>" +
+                "<b>Google Home</b> doesn't accept the Pool and Spa devices. Turn on <b>Pool Switch</b> or <b>Spa Switch</b> on the Equipment page and share that instead.<br><br>" +
                 "<b>Temperature limits:</b> set the lowest and highest allowed set point in the device's Preferences."],
         [id: "pumps", label: "Pumps and chlorinator", title: "Pumps and the chlorinator", group: "How it works", icon: "pi-sync",
             intro: "Both show what the controller reports, as it happens.",

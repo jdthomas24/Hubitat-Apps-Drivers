@@ -11,7 +11,13 @@
       state in case a push is missed.
      -The controller answers a key it doesn't have with "": "<KEY>" (no WATTS on some pumps, no HTRLST),
       so numbers are parsed safely and blank keys dropped. CIRCGRP queries return junk; groups already
-      arrive in the CIRCUIT list as GRPxx. Internal circuits (X00xx, _xxxx) and body circuits are skipped.
+      arrive in the CIRCUIT list as GRPxx. Internal circuits (X00xx, _xxxx) are skipped.
+     -Body circuits (pool, spa) can be plain on/off switches, for apps that refuse the Body devices, such as
+      Hubitat's Google Home. They duplicate the Body switch, so they start excluded and are
+      only created when included on the Equipment page.
+     -Start without heat (per body, set in the app, off by default): On from Hubitat writes heat source Off and
+      STATUS=ON together, so if the controller rejects the write nothing starts. Covers the Body device and its
+      plain switch. Heat And Start passes keepHeat. Starts from the panel, Pentair app, schedules or groups aren't covered.
      -Catalog (objnam -> kind, name, subtype, type) lives in state, written only when it changes. It feeds
       the app's Equipment page and supplies OBJTYP for pushes that omit it.
      -Excluded objnams are never created. A device created once and later deleted from the Devices page
@@ -60,7 +66,7 @@ metadata {
 
 import groovy.transform.Field
 
-@Field static final String VERSION     = "1.8.3"
+@Field static final String VERSION     = "1.9.0"
 @Field static final String COMM_LINK   = "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31"
 @Field static final String DONATE_LINK = "https://paypal.me/jdthomas24?locale.x=en_US&country.x=US"
 @Field static final List LOG_LEVELS    = ["Errors Only", "Normal", "Full"]
@@ -446,8 +452,11 @@ private void apply(String objnam, Map params) {
 private void processCircuit(String objnam, Map p) {
     if (!(objnam ==~ /C\d+|GRP\d+|CIRCGRP\d+|FTR\d+/)) return   // internal (X00xx, _xxxx, lowercase)
     String sub = p.SUBTYP ?: cat(objnam)?.s ?: ""
-    if (sub in ["POOL", "SPA"]) return                            // body circuits; the Body device covers them
     String label = ((p.SNAME ?: cat(objnam)?.n ?: objnam) as String).trim()
+    if (sub in ["POOL", "SPA"]) {   // body circuits: optional duplicates of the Body switch, not created until included
+        label = bodySwitchName(sub, label)
+        if (!cat(objnam)) exclude(objnam)
+    }
     catalogPut(objnam, "circuit", label, sub, "CIRCUIT")
     if (p.STATUS == null) return
     def child = childFor("Generic Component Switch", "circuit", objnam, label, false)
@@ -718,8 +727,75 @@ void setExcluded(List list) {
 // Commands (return true when sent)
 // ============================================================
 
-boolean setBodyStatus(String childDni, String status) {
-    setParam(childDni, [STATUS: status], "status ${status}")
+// keepHeat: Heat And Start asked for heat, so Start without heat doesn't apply.
+boolean setBodyStatus(String childDni, String status, Boolean keepHeat = false) {
+    if (status == "ON" && !keepHeat) {
+        Boolean cold = coldStart(childDni)
+        if (cold != null) return cold
+    }
+    return setParam(childDni, [STATUS: status], "status ${status}")
+}
+
+// Bodies set to start without heat (objnams), from the app's Equipment page.
+List getColdStart() { (state.coldStart ?: []) as List }
+void setColdStart(List list) {
+    state.coldStart = (list ?: []).collect { it.toString() }.unique()
+    // The plain switches are named for what they do. A label the user changed is left alone.
+    getCatalog().findAll { k, v -> v.k == "circuit" && v.s in ["POOL", "SPA"] }.collect { k, v -> [id: k, n: v.n, s: v.s] }.each { c ->
+        String name = bodySwitchName(c.s as String, c.n as String)
+        if (name == c.n) return
+        catalogPut(c.id as String, "circuit", name, c.s as String, "CIRCUIT")
+        def child = getChildDevice(PREFIX.circuit + c.id)
+        if (child && child.displayName == c.n) { child.setLabel(name); logN "${c.n} renamed to ${name}" }
+    }
+}
+
+// "Spa Switch", or "Spa without heat" while that body starts without heat.
+private String bodySwitchName(String sub, String name) {
+    String plain = plainName(name)
+    return plain + (getColdStart().contains(bodyMatch(sub, plain)) ? " without heat" : " Switch")
+}
+
+private String plainName(String name) { name.replaceAll(/ (Switch|without heat)$/, "") }
+
+// Starts a body with its heat source off. Null when that doesn't apply, so the caller sends its normal command.
+private Boolean coldStart(String childDni) {
+    List cold = getColdStart()
+    if (!cold) return null
+    String objnam = objnamFromDni(childDni)
+    String bodyObj = objnam ? bodyFor(objnam) : null
+    if (bodyObj == null) return null
+    if (bodyObj == "") {
+        logE "${getChildDevice(childDni)?.displayName ?: objnam}: can't tell which body this is, so it wasn't started (Start without heat is on)"
+        return false
+    }
+    if (!cold.contains(bodyObj) || bodyRunning(bodyObj, childDni)) return null
+    String bodyDni = PREFIX.body + bodyObj
+    // The Body device saves its own source before calling here; the plain switch needs it done.
+    if (childDni != bodyDni) try { getChildDevice(bodyDni)?.rememberSource() } catch (e) { logF "could not save the heat source: ${e.message}" }
+    return setParam(bodyDni, [HEATER: NULL_OBJ, MODE: "1", STATUS: "ON"], "on without heat")
+}
+
+// The body an objnam runs: itself, or the body with the same subtype for a pool/spa circuit.
+// Null = not a body. Empty = a body circuit with no clear match.
+private String bodyFor(String objnam) {
+    Map c = cat(objnam)
+    if (c?.k == "body") return objnam
+    if (c?.k != "circuit" || !(c.s in ["POOL", "SPA"])) return null
+    return bodyMatch(c.s as String, plainName(c.n as String))
+}
+
+private String bodyMatch(String sub, String name) {
+    Map same = getCatalog().findAll { k, v -> v.k == "body" && v.s == sub }
+    if (same.size() > 1) same = same.findAll { k, v -> v.n == name }
+    return same.size() == 1 ? same.keySet().first().toString() : ""
+}
+
+// Already running: leave its heat alone. The saved body status is only kept current while the Body device exists.
+private boolean bodyRunning(String bodyObj, String childDni) {
+    String st = getChildDevice(PREFIX.body + bodyObj) ? bodyHeat(bodyObj).st : null
+    if (st != null) return st == "ON"
+    return getChildDevice(childDni)?.currentValue("switch") == "on"
 }
 
 boolean setBodySetPoint(String childDni, Integer temp) {
@@ -758,7 +834,8 @@ private boolean setCircuit(String childDni, String status) {
         logE "turning the chlorinator on or off from Hubitat isn't supported"
         return false
     }
-    boolean ok = setParam(childDni, [STATUS: status], status)
+    Boolean cold = status == "ON" ? coldStart(childDni) : null
+    boolean ok = cold != null ? cold : setParam(childDni, [STATUS: status], status)
     if (ok) getChildDevice(childDni)?.sendEvent(name: "switch", value: status == "ON" ? "on" : "off")
     return ok
 }

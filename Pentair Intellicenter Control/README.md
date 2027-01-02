@@ -1,6 +1,6 @@
 # Pentair IntelliCenter for Hubitat
 
-> **Status: v1.8.3.** Local control of a Pentair IntelliCenter pool controller. No cloud, no account: Hubitat talks straight to the controller on your network.
+> **Status: v1.9.0.** Local control of a Pentair IntelliCenter pool controller. No cloud, no account: Hubitat talks straight to the controller on your network.
 
 ## What you get
 
@@ -36,6 +36,12 @@ You choose which of these Hubitat creates on the app's **Equipment** page.
 3. Tap **Done**. The Bridge connects and adds your equipment in about 20 seconds.
 4. Open the app again and tap **Equipment** to turn off anything you don't want in Hubitat.
 
+> ⚠️ **Turning the pool or spa on can start the heater.** If a heat source is selected for it on the controller, a plain **On** heats it to its set point. Heat Lock doesn't prevent this. To start with heat off, use **Start without heat** below.
+
+**Start without heat:** on the **Equipment** page, turn on **Start Pool without heat**, **Start Spa without heat**, or both. Turning it on from Hubitat then turns its heat source off first. Both are off by default. Heat stays off on the controller until you pick a heat source again or use **Heat And Start**. Starting it from the Pentair app, the panel, a schedule or a circuit group isn't affected.
+
+**Google Home:** Hubitat's built-in Google Home app doesn't accept the Pool and Spa devices. Turn on **Pool Switch** or **Spa Switch** on the **Equipment** page and share that instead. They are plain on/off switches for the same pool and spa, and aren't created unless you turn them on. With **Start without heat** on, they are named **Pool without heat** and **Spa without heat**.
+
 The app's **Tips & Troubleshooting** page (under Help & Support) covers setup, supported firmware, heat control, rules and common problems.
 
 **Finding the IP:** your router's device list (look for IntelliCenter or Pentair), or the Pentair app under Settings → Status → Network. A DHCP reservation keeps it from changing.
@@ -44,7 +50,7 @@ The app's **Tips & Troubleshooting** page (under Help & Support) covers setup, s
 
 | Command | What it does |
 |---|---|
-| On / Off | Starts or stops the body (and its pump) |
+| On / Off | Starts or stops the body (and its pump). On also heats if a heat source is selected, unless **Start without heat** is on |
 | Set Heating Setpoint | Changes the set point |
 | Heat And Start | Sets the set point and heat source in one step (the last heater used, else the first one your panel lists) and turns the body on |
 | Stop Heat | Turns heat off and leaves the pump running |

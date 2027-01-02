@@ -1,12 +1,12 @@
 {
     "packageName": "Pentair IntelliCenter Controller",
-    "releaseNotes": "v1.8.3: Tips & Troubleshooting is easier to read, with labels, steps and shorter explanations. No changes to your pool equipment or rules. No Done needed. v1.8.2: Quieter logs for short connection drops. A drop that reconnects within 5 minutes logs at Normal level with a count for the day instead of a warning. A warning comes after 5 minutes offline and an error after 30. No change to how it reconnects.",
+    "releaseNotes": "v1.9.0: New Start without heat toggles for the pool and spa, and optional Pool and Spa switches that work with Google Home. All off by default, on the Equipment page. No Done needed. v1.8.3: Tips & Troubleshooting is easier to read, with labels, steps and shorter explanations. No changes to your pool equipment or rules. No Done needed. v1.8.2: Quieter logs for short connection drops. A drop that reconnects within 5 minutes logs at Normal level with a count for the day instead of a warning. A warning comes after 5 minutes offline and an error after 30. No change to how it reconnects.",
     "documentationLink": "https://github.com/jdthomas24/Hubitat-Apps-Drivers/tree/main/Pentair%20Intellicenter%20Control",
     "communityLink": "https://community.hubitat.com/t/release-pentair-intellicenter-controller-beta/162876/31",
     "author": "jdthomas24",
-    "version": "1.8.3",
+    "version": "1.9.0",
     "minimumHEVersion": "2.3.0",
-    "dateReleased": "2026-12-30",
+    "dateReleased": "2027-01-01",
     "category": "Integrations",
     "tags": "Pool & Spa",
     "apps": [
